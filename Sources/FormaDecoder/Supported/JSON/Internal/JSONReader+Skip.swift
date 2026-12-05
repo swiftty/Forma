@@ -4,6 +4,7 @@ extension JSONReader {
     /// This is used by keyed containers to walk over values that have not been
     /// requested yet. The value may be any JSON5 value, including nested
     /// objects and arrays.
+    @usableFromInline
     mutating func skipValue() throws(JSONError) {
         let ch = try consumeWhitespaceAndPeek()
         switch ch {

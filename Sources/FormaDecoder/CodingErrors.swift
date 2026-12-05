@@ -109,6 +109,7 @@ enum _DecodingErrorTag {
     case typeMismatch(expectedTypeDescription: String, codingPath: CodingPath = .init())
 }
 
+@usableFromInline
 func >> <T>(
     _ body: @autoclosure () throws(JSONError) -> T,
     tag: @autoclosure () -> _DecodingErrorTag,
