@@ -7,7 +7,6 @@ extension JSONParser {
         keyedBy type: Key.Type,
         body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         var container = AnyKeyedDecodingContainer<Key>(state: state, options: options)
@@ -78,23 +77,23 @@ extension AnyKeyedDecodingContainer {
         {
             defer { isInitial = false }
 
+            let keyToken =
+                try state.reader.parseStringOrIdentifierRange()
+                >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
+
             // Fast path: unescaped keys under the default strategy can be
             // compared against the property keys as raw bytes, without
             // materializing a `String` for every key.
-            if usesDefaultKeys {
-                let keyStart = state.reader.cursor
-                let token =
-                    try state.reader.parseKeyString()
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
-
-                if case .range(let range, false) = token {
+            if _fastPath(usesDefaultKeys) {
+                if case .range(let range, false) = keyToken {
                     // Properties and encoded keys usually appear in the same order.
                     // Check the next expected key first and only search when needed.
                     var index: Int?
-                    if nextKeyIndex < keys.count,
-                        keys[nextKeyIndex].intValue == nil,
-                        state.reader.source.bytesEqual(range, keys[nextKeyIndex].stringValue.utf8)
-                    {
+                    if _fastPath(
+                        nextKeyIndex < keys.count
+                            && keys[nextKeyIndex].intValue == nil
+                            && state.reader.source.bytesEqual(range, keys[nextKeyIndex].stringValue.utf8)
+                    ) {
                         index = nextKeyIndex
                         nextKeyIndex += 1
                     } else {
@@ -122,14 +121,10 @@ extension AnyKeyedDecodingContainer {
                         continue
                     }
                 }
-
-                // The key had escapes or is int-backed: re-read it as a string
-                // and use the general path.
-                state.reader.cursor = keyStart
             }
 
             let stringKey =
-                try state.reader.parseStringOrIdentifierValue()
+                try state.reader.source.string(of: keyToken)
                 >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
 
             let hintKey: AnyCodingKey

@@ -6,7 +6,6 @@ extension JSONParser {
     package mutating func decode<T: ~Copyable>(
         body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         var container = AnyUnkeyedDecodingContainer(state: state, options: options)
@@ -59,14 +58,15 @@ extension AnyUnkeyedDecodingContainer {
     ) throws(DecodingError) -> U {
 
         var decoders: [Int: ContainerValueDecoder<Any, Context>] = [:]
-        _ = (repeat decoders.updateValue(
-            ContainerValueDecoder(
-                decodeJSON: { decoder, context throws(DecodingError) in
-                    try (each props).value(&decoder, with: &context)
-                }
-            ),
-            forKey: (each props).index
-        ))
+        _ =
+            (repeat decoders.updateValue(
+                ContainerValueDecoder(
+                    decodeJSON: { decoder, context throws(DecodingError) in
+                        try (each props).value(&decoder, with: &context)
+                    }
+                ),
+                forKey: (each props).index,
+            ))
 
         var results: [Int: Any] = [:]
         var isInitial = true

@@ -78,7 +78,7 @@ extension ContainerValueDecoder where Context == Void {
                 try decoder.withAnyDecoder { anyDecoder throws(DecodingError) in
                     try body(&anyDecoder)
                 }
-            }
+            },
         )
     }
 
@@ -92,7 +92,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode([Element].self)
-            }
+            },
         )
     }
 
@@ -108,7 +108,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode(InlineArray<size, Element>.self)
-            }
+            },
         )
     }
 
@@ -122,7 +122,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode([K: V].self)
-            }
+            },
         )
     }
 
@@ -138,7 +138,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode(KeyValuePairs<K, V>.self)
-            }
+            },
         )
     }
 
@@ -154,7 +154,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode(keyedBy: type, body: body)
-            }
+            },
         )
     }
 
@@ -169,7 +169,7 @@ extension ContainerValueDecoder where Context == Void {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode(body: body)
-            }
+            },
         )
     }
 }
@@ -189,7 +189,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
                 try decoder.withAnyDecoder { anyDecoder throws(DecodingError) in
                     try body(&anyDecoder, &context)
                 }
-            }
+            },
         )
     }
 
@@ -203,7 +203,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
             },
             decodeJSON: { decoder, context throws(DecodingError) in
                 try decoder.decode(Out.self, with: &context)
-            }
+            },
         )
     }
 
@@ -218,7 +218,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
             },
             decodeJSON: { decoder, _ throws(DecodingError) in
                 try decoder.decode(Out.self)
-            }
+            },
         )
     }
 
