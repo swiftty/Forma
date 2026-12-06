@@ -8,15 +8,16 @@ extension JSONParser {
     ) throws(DecodingError) -> T {
         try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
-        var container = AnyUnkeyedDecodingContainer(state: state, options: options)
+        var container = AnyUnkeyedDecodingContainer(JSONUnkeyedContainer(state: state, options: options))
         let result = try body(&container)
 
-        self = container.parser()
+        self = (container.inner as! JSONUnkeyedContainer).parser()
         return result
     }
 }
 
-public struct AnyUnkeyedDecodingContainer: JSONUnkeyedDecodingContainer, ~Copyable, ~Escapable {
+@usableFromInline
+struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
     @usableFromInline
     var state: JSONParser.ParsingState
 
@@ -35,14 +36,11 @@ public struct AnyUnkeyedDecodingContainer: JSONUnkeyedDecodingContainer, ~Copyab
     consuming func parser() -> JSONParser {
         JSONParser(state: state, options: options)
     }
-}
-
-extension AnyUnkeyedDecodingContainer {
 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
+    mutating func decode<each T, U: ~Copyable>(
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
     ) throws(DecodingError) -> U {
@@ -50,8 +48,9 @@ extension AnyUnkeyedDecodingContainer {
         return try decode(with: &context, to: body, (repeat each props))
     }
 
+    @usableFromInline
     @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
         with context: inout Context,
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
