@@ -59,12 +59,14 @@ extension AnyUnkeyedDecodingContainer {
     ) throws(DecodingError) -> U {
 
         var decoders: [Int: ContainerValueDecoder<Any, Context>] = [:]
-        func insert<Ti>(_ prop: (index: Int, value: ContainerValueDecoder<Ti, Context>)) {
-            decoders[prop.index] = ContainerValueDecoder { decoder, context throws(DecodingError) in
-                try prop.value(&decoder, with: &context)
-            }
-        }
-        repeat insert(each props)
+        _ = (repeat decoders.updateValue(
+            ContainerValueDecoder(
+                decodeJSON: { decoder, context throws(DecodingError) in
+                    try (each props).value(&decoder, with: &context)
+                }
+            ),
+            forKey: (each props).index
+        ))
 
         var results: [Int: Any] = [:]
         var isInitial = true
@@ -83,9 +85,7 @@ extension AnyUnkeyedDecodingContainer {
             }
 
             var valueParser = JSONParser(state: state, options: options)
-            let value = try valueParser.withAnyDecoder { parser throws(DecodingError) in
-                try decoder(&parser, with: &context)
-            }
+            let value = try decoder(&valueParser, with: &context)
             results[index] = value
             state = valueParser.state
         }

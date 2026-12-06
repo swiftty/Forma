@@ -84,6 +84,7 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
         }
     }
 
+    @usableFromInline
     func convert<Key: CodingKey>(to type: Key.Type) -> Key? {
         intValue.flatMap(Key.init(intValue:)) ?? Key(stringValue: stringValue)
     }

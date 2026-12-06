@@ -8,6 +8,16 @@ extension Source {
     ) throws(E) -> R {
         try bytes.withUnsafeBytes(body)
     }
+
+    /// Whether the bytes in `subrange` equal `utf8`.
+    @inlinable
+    @inline(always)
+    func bytesEqual(_ subrange: Range<Cursor>, _ utf8: String.UTF8View) -> Bool {
+        let extracted = extracting(unchecked: subrange)
+        return extracted.withUnsafeBytes { buffer in
+            buffer.count == utf8.count && buffer.elementsEqual(utf8)
+        }
+    }
 }
 
 // string window
