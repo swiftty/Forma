@@ -54,6 +54,7 @@ private let recordArrayData = Data(
 let benchmarks: @Sendable () -> Void = {
 
     Benchmark.defaultConfiguration.warmupIterations = 20
+    Benchmark.defaultConfiguration.maxDuration = .seconds(10)
 
     var config = Benchmark.defaultConfiguration
     config.maxIterations = 100_000
