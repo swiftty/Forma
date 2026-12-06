@@ -1,8 +1,6 @@
 extension JSONReader {
     mutating func parseDictionaryBeginning() throws(JSONError) {
-        guard let ch = source[scalar: cursor] else {
-            throw .unexpectedEndOfFile
-        }
+        let ch = try consumeWhitespaceAndPeek()
         guard ch == ._leftBrace else {
             throw .unexpectedCharacter(at: source.location(at: cursor))
         }

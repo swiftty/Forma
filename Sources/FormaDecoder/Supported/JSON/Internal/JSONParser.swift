@@ -57,7 +57,6 @@ package extension JSONParser {
         with context: inout Element.DecodingContext,
     ) throws(DecodingError) -> [Element]
     where Element: Decodable {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         guard try state.reader.expectArrayInfix(initial: true) >> .dataCorrupted(codingPath: state.codingPath) else {
@@ -84,7 +83,6 @@ package extension JSONParser {
         with context: inout Element.DecodingContext,
     ) throws(DecodingError) -> InlineArray<size, Element>
     where Element: Decodable {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         let result = try InlineArray<size, Element>({ (index: Int) throws(DecodingError) -> Element in
@@ -133,7 +131,6 @@ package extension JSONParser {
         with context: inout Value.DecodingContext,
     ) throws(DecodingError) -> [Key: Value]
     where Key: CodingKeyRepresentable, Value: Decodable {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         var result: [Key: Value] = [:]
@@ -199,7 +196,6 @@ package extension JSONParser {
             return f(array)
         }
 
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: state.codingPath)

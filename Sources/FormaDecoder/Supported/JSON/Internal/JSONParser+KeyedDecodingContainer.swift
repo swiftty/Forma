@@ -7,7 +7,6 @@ extension JSONParser {
         keyedBy type: Key.Type,
         body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         var container = AnyKeyedDecodingContainer<Key>(state: state, options: options)

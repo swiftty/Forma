@@ -6,7 +6,6 @@ extension JSONParser {
     package mutating func decode<T: ~Copyable>(
         body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
         try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
         var container = AnyUnkeyedDecodingContainer(state: state, options: options)
