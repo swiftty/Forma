@@ -93,7 +93,7 @@ private func verifyString(
     case .error(let annotated):
         var reader = JSONReader(input)
         let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-            try reader.parseString()
+            try reader.parseStringRange()
         }
         let cursor = reader.cursor
         #expect(
@@ -229,7 +229,7 @@ private func verifyIdentifier(
     case .error(let annotated):
         var reader = JSONReader(input)
         let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-            try reader.parseIdentifier()
+            try reader.parseIdentifierRange()
         }
         #expect(
             error?.location == expectedLocation(markedBy: annotated),

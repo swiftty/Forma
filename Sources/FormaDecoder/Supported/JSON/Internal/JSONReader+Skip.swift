@@ -70,7 +70,7 @@ extension JSONReader {
     }
 
     private mutating func skipIdentifier() throws(JSONError) {
-        _ = try parseIdentifier()
+        _ = try parseIdentifierRange()
     }
 
     private mutating func skipScalar() throws(JSONError) {

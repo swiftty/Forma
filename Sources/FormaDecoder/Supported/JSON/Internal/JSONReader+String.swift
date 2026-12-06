@@ -1,11 +1,3 @@
-private extension Source {
-    func appendBytes(in subrange: Range<Cursor>, to buffer: inout [UInt8]) {
-        extracting(unchecked: subrange).withUnsafeBytes {
-            buffer.append(contentsOf: $0)
-        }
-    }
-}
-
 extension Range<Cursor> {
     @inlinable
     @inline(always)
@@ -19,7 +11,8 @@ extension JSONReader {
         case ranges(RangeSet<Cursor>)
     }
 
-    mutating func parseString() throws(JSONError) -> StringResult {
+    @usableFromInline
+    mutating func parseStringRange() throws(JSONError) -> StringResult {
         let start = cursor
         do throws(JSONError) {
             guard let ch = source[scalar: cursor] else {
@@ -28,7 +21,7 @@ extension JSONReader {
 
             switch ch {
             case ._doubleQuote, ._singleQuote:
-                return try parseString(quote: ch)
+                return try parseStringRange(quote: ch)
 
             default:
                 throw .invalidType(at: source.location(at: cursor))
@@ -39,7 +32,9 @@ extension JSONReader {
         }
     }
 
-    private mutating func parseString(quote: Unicode.Scalar) throws(JSONError) -> StringResult {
+    @inlinable
+    @inline(always)
+    mutating func parseStringRange(quote: Unicode.Scalar) throws(JSONError) -> StringResult {
         let start = cursor
         cursor.increment(by: quote.utf8.count)
         return try _parseString(quoteSign: quote, start: start)
@@ -48,7 +43,8 @@ extension JSONReader {
 
 extension JSONReader {
 
-    mutating func parseIdentifier() throws(JSONError) -> StringResult {
+    @usableFromInline
+    mutating func parseIdentifierRange() throws(JSONError) -> StringResult {
         let start = cursor
         do throws(JSONError) {
             var hasEscapes: Bool
@@ -95,7 +91,7 @@ extension JSONReader {
         }
         if ch == ._backSlash, source[scalar: cursor, offset: 1] == ._u {
             cursor.increment(by: ch.utf8.count + 1)
-            guard let value = Unicode.Scalar(try _readHexValue(at: cursor, count: 4)) else {
+            guard let value = Unicode.Scalar(try source.readHexValue(at: cursor, count: 4)) else {
                 throw .brokenJSON(at: source.location(at: cursor))
             }
             if _fastPath(!initial) {
@@ -153,7 +149,8 @@ extension JSONReader {
 }
 
 extension JSONReader {
-    private mutating func _parseString(quoteSign: Unicode.Scalar, start: Cursor) throws(JSONError) -> StringResult {
+    @usableFromInline
+    mutating func _parseString(quoteSign: Unicode.Scalar, start: Cursor) throws(JSONError) -> StringResult {
         // Strings without line continuations stay a single range. Only
         // allocate the piece list once a continuation actually splits it.
         var ranges: [Range<Cursor>]?
@@ -276,230 +273,38 @@ extension JSONReader {
 
     /// Parses a quoted or identifier key without materializing it as `String`.
     @usableFromInline
-    mutating func parseKeyString() throws(JSONError) -> StringResult {
+    mutating func parseStringOrIdentifierRange() throws(JSONError) -> StringResult {
         guard let ch = source[scalar: cursor] else {
             throw .brokenJSON(at: source.location(at: cursor))
         }
 
         switch ch {
         case ._doubleQuote, ._singleQuote:
-            return try parseString(quote: ch)
+            return try parseStringRange(quote: ch)
 
         default:
-            return try parseIdentifier()
+            return try parseIdentifierRange()
         }
     }
 
     /// Parses a string token and returns its unescaped value.
+    @inlinable
+    @inline(always)
     mutating func parseStringValue() throws(JSONError) -> String {
-        try _decodedValue(of: try parseString())
+        try source.string(of: try parseStringRange())
     }
 
     /// Parses a string token and returns its unescaped value.
+    @inlinable
+    @inline(always)
     mutating func parseStringValue(quote: Unicode.Scalar) throws(JSONError) -> String {
-        try _decodedValue(of: try parseString(quote: quote))
+        try source.string(of: try parseStringRange(quote: quote))
     }
 
     /// Parses an identifier token and returns its unescaped value.
+    @inlinable
+    @inline(always)
     mutating func parseIdentifierValue() throws(JSONError) -> String {
-        try _decodedValue(of: try parseIdentifier())
-    }
-
-    /// Returns the unescaped contents of a string-like token.
-    private func _decodedValue(of result: StringResult) throws(JSONError) -> String {
-        switch result {
-        case .range(let range, let hasEscapes):
-            // Strings without escapes are already in their decoded form.
-            if !hasEscapes {
-                return source.withTemporaryString(in: range) { $0 }
-            }
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(range.byteCount)
-            try _appendDecodedBytes(in: range, to: &bytes)
-            return String(decoding: bytes, as: UTF8.self)
-
-        case .ranges(let ranges):
-            var bytes: [UInt8] = []
-            bytes.reserveCapacity(
-                ranges.ranges.reduce(0) { $0 + $1.byteCount }
-            )
-            for range in ranges.ranges {
-                try _appendDecodedBytes(in: range, to: &bytes)
-            }
-            return String(decoding: bytes, as: UTF8.self)
-        }
-    }
-
-    /// Appends the unescaped contents of `range` to `bytes`.
-    private func _appendDecodedBytes(
-        in range: Range<Cursor>,
-        to bytes: inout [UInt8],
-    ) throws(JSONError) {
-        var cursor = range.lowerBound
-        var runStart = cursor
-
-        while cursor < range.upperBound {
-            guard let byte = source[cursor] else {
-                throw .brokenJSON(at: source.location(at: cursor))
-            }
-
-            if byte != ._backSlash {
-                // Scan raw bytes: continuation bytes never equal the ASCII
-                // reverse solidus, so this is safe for multi-byte scalars.
-                cursor.increment()
-                continue
-            }
-
-            if runStart < cursor {
-                source.appendBytes(in: runStart..<cursor, to: &bytes)
-            }
-
-            cursor.increment()
-            guard cursor < range.upperBound, let escaped = source[scalar: cursor] else {
-                throw .brokenJSON(at: source.location(at: cursor))
-            }
-
-            try _appendEscapeSequence(escaped, from: &cursor, in: range, to: &bytes)
-            runStart = cursor
-        }
-
-        if runStart < cursor {
-            source.appendBytes(in: runStart..<cursor, to: &bytes)
-        }
-    }
-
-    /// Appends the unescaped form of an escape sequence to `bytes`.
-    ///
-    /// `cursor` points at the escaped character. It is advanced past the whole
-    /// escape sequence.
-    private func _appendEscapeSequence(
-        _ escaped: Unicode.Scalar,
-        from cursor: inout Cursor,
-        in range: Range<Cursor>,
-        to bytes: inout [UInt8],
-    ) throws(JSONError) {
-        switch escaped {
-        case ._doubleQuote:
-            bytes.append(._doubleQuote)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._singleQuote:
-            bytes.append(._singleQuote)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._backSlash:
-            bytes.append(._backSlash)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._slash:
-            bytes.append(._slash)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._b:
-            bytes.append(0x08)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._f:
-            bytes.append(0x0C)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._n:
-            bytes.append(._newline)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._r:
-            bytes.append(._return)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._t:
-            bytes.append(._tab)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._v:
-            bytes.append(._verticalTab)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._0:
-            bytes.append(0x00)
-            cursor.increment(by: escaped.utf8.count)
-
-        case ._x:
-            cursor.increment(by: escaped.utf8.count)
-            let scalarValue = try _readHexValue(at: cursor, count: 2)
-            _appendUnicodeScalar(scalarValue, to: &bytes)
-            cursor.increment(by: 2)
-
-        case ._u:
-            cursor.increment(by: escaped.utf8.count)
-            let codeUnitValue = try _readHexValue(at: cursor, count: 4)
-            cursor.increment(by: 4)
-
-            if 0xD800...0xDBFF ~= codeUnitValue {
-                if cursor < range.upperBound,
-                    source[scalar: cursor] == ._backSlash,
-                    source[scalar: cursor, offset: 1] == ._u
-                {
-                    let lowCursor = cursor.incremented(by: 2)
-                    let lowValue = try _readHexValue(at: lowCursor, count: 4)
-                    if 0xDC00...0xDFFF ~= lowValue {
-                        let scalarValue =
-                            0x10000
-                            + ((codeUnitValue - 0xD800) << 10)
-                            + (lowValue - 0xDC00)
-                        _appendUnicodeScalar(scalarValue, to: &bytes)
-                        cursor = lowCursor.incremented(by: 4)
-                        return
-                    }
-                }
-
-                _appendReplacementCharacter(to: &bytes)
-            } else if (0xDC00 as UInt32)...0xDFFF ~= codeUnitValue {
-                _appendReplacementCharacter(to: &bytes)
-            } else {
-                _appendUnicodeScalar(codeUnitValue, to: &bytes)
-            }
-
-        default:
-            // JSON5 allows any character to be escaped.
-            _appendScalar(escaped, from: &cursor, to: &bytes)
-        }
-    }
-
-    /// Reads `count` hexadecimal digits starting at `cursor`.
-    private func _readHexValue(at cursor: Cursor, count: Int) throws(JSONError) -> UInt32 {
-        var value: UInt32 = 0
-
-        for offset in 0..<count {
-            let digitCursor = cursor.incremented(by: offset)
-            guard let digit = source[digitCursor]?._hexDigitValue else {
-                throw .brokenJSON(at: source.location(at: digitCursor))
-            }
-            value = (value << 4) | UInt32(digit)
-        }
-
-        return value
-    }
-
-    /// Appends the UTF-8 encoding of a Unicode scalar to `bytes`.
-    private func _appendUnicodeScalar(_ value: UInt32, to bytes: inout [UInt8]) {
-        guard let scalar = Unicode.Scalar(value) else {
-            _appendReplacementCharacter(to: &bytes)
-            return
-        }
-        bytes.append(contentsOf: scalar.utf8)
-    }
-
-    private func _appendReplacementCharacter(to bytes: inout [UInt8]) {
-        bytes.append(contentsOf: Unicode.Scalar(0xFFFD)!.utf8)
-    }
-
-    /// Appends the UTF-8 bytes of the escaped character to `bytes`.
-    private func _appendScalar(
-        _ scalar: Unicode.Scalar,
-        from cursor: inout Cursor,
-        to bytes: inout [UInt8],
-    ) {
-        bytes.append(contentsOf: scalar.utf8)
-        cursor.increment(by: scalar.utf8.count)
+        try source.string(of: try parseIdentifierRange())
     }
 }
