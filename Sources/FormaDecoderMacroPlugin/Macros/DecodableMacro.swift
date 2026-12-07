@@ -89,10 +89,14 @@ struct DecodableMacro: ExtensionMacro {
 
 private struct StoredProperty {
     let name: String
+    let storageName: String
     let type: String
     /// The initializer expression used to infer `type` when the declaration
     /// omits a type annotation.
     let inferredDefault: String?
+    /// Whether the declared type is syntactically optional. `nil` when the
+    /// type was inferred from a default value.
+    let isOptional: Bool?
 }
 
 private extension DecodableMacro {
@@ -127,6 +131,7 @@ private extension DecodableMacro {
                 let name = identifier.identifier.trimmedDescription
                 let typeSource: String
                 let inferredDefault: String?
+                let isOptional: Bool?
 
                 if let type = binding.typeAnnotation?.type {
                     if let nonDecodableType = type.firstNonDecodableType {
@@ -144,6 +149,7 @@ private extension DecodableMacro {
 
                     typeSource = type.trimmedDescription
                     inferredDefault = nil
+                    isOptional = type.isOptionalType
                 } else {
                     guard let initializer = binding.initializer else {
                         context.diagnose(
@@ -159,13 +165,16 @@ private extension DecodableMacro {
 
                     typeSource = "_$FieldWitness._$\(name)"
                     inferredDefault = initializer.value.trimmedDescription
+                    isOptional = nil
                 }
 
                 properties.append(
                     StoredProperty(
                         name: name,
+                        storageName: "_$\(name)",
                         type: typeSource,
                         inferredDefault: inferredDefault,
+                        isOptional: isOptional,
                     )
                 )
             }
@@ -186,65 +195,113 @@ private extension DecodableMacro {
             ") throws(FormaDecoder::DecodingError) {",
         ]
 
-        // Unique names keep the temporaries from colliding with user-declared
-        // members while still reading like the properties they hold. The
-        // compiler-provided discriminator can start with `$`, which is reserved
-        // for implicitly synthesized declarations, so replace it with `_`.
-        let names = properties.map { property in
-            let name = context.makeUniqueName(property.name).text
-            return name.hasPrefix("$") ? "_\(name.dropFirst())" : name
+        guard !properties.isEmpty else {
+            lines.append("}")
+            return lines.joined(separator: "\n")
         }
 
-        switch properties.count {
-        case 0:
-            break
+        // A single captured variable keeps the escaping property decoder to
+        // one heap box instead of one per property.
+        let rawStorageName = context.makeUniqueName("PropertyStorage").text
+        let storageName = rawStorageName.hasPrefix("$") ? "_\(rawStorageName.dropFirst())" : rawStorageName
+        lines.append("    var _storage = \(storageName)()")
 
-        case 1:
-            let property = properties[0]
-            let name = names[0]
-            lines.append(contentsOf: [
-                "    let \(name) = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in",
-                "        try container.decode(",
-                "            with: &context,",
-                "            to: { (\(name): \(property.type)) in \(name) },",
-                "            (",
-                "                (.\(property.name), .decode(\(property.type).self)),",
-                "            ),",
-                "        )",
-                "    }",
-                "    self.\(property.name) = \(name)",
-            ])
-
-        default:
-            let parameters =
-                zip(names, properties)
-                .map { "\($0): \($1.type)" }
-                .joined(separator: ", ")
-            let values = names.joined(separator: ", ")
-
-            lines.append(contentsOf: [
-                "    let (\(values)) = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in",
-                "        try container.decode(",
-                "            with: &context,",
-                "            to: { (\(parameters)) in (\(values)) },",
-                "            (",
-            ])
+        // One homogeneous decoder handles every property. The keyed container
+        // records the matched key in the coding path before invoking it, and
+        // the switch below decodes the property with its concrete type. This
+        // keeps the pack itself trivial (every element decodes `Void`).
+        lines.append(contentsOf: [
+            "    let _propertyDecoder = FormaDecoder::ContainerValueDecoder<Void, DecodingContext>.decode {",
+            "        decoder, context throws(FormaDecoder::DecodingError) in",
+            "        let key: CodingKeys?",
+            "        switch decoder.codingPath.components.last {",
+            "        case .some(.stringKey(let value)): key = CodingKeys(stringValue: value)",
+            "        case .some(.intKey(let value)): key = CodingKeys(intValue: value)",
+            "        case .some(.index), .none: key = nil",
+            "        }",
+            "        guard let key else { return }",
+            "        switch key {",
+        ])
+        let decodeHelperName = "\(storageName)Helpers"
+        for property in properties {
             lines.append(
-                contentsOf: properties.map {
-                    "                (.\($0.name), .decode(\($0.type).self)),"
-                })
-            lines.append(contentsOf: [
-                "            ),",
-                "        )",
-                "    }",
-            ])
-            lines.append(
-                contentsOf: zip(names, properties).map {
-                    "    self.\($1.name) = \($0)"
-                })
+                "        case .\(property.name): _storage.\(property.storageName) = try Self.\(decodeHelperName).decode(&decoder, \(property.type).self, context: &context)"
+            )
+        }
+        lines.append(contentsOf: [
+            "        }",
+            "    }",
+            "    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in",
+            "        try container.decode(",
+            "            with: &context,",
+            "            to: { (_: Void) in () },",
+            "            (",
+            "                (.\(properties[0].name), _propertyDecoder),",
+            "            ),",
+            "        )",
+            "    }",
+        ])
+
+        for property in properties {
+            switch property.isOptional {
+            case .some(true):
+                lines.append("    self.\(property.name) = _storage.\(property.storageName) ?? nil")
+
+            case .some(false):
+                lines.append(contentsOf: [
+                    "    guard let \(property.storageName) = _storage.\(property.storageName) else {",
+                    "        throw FormaDecoder::DecodingError.dataCorrupted(",
+                    "            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
+                    "            debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "        )",
+                    "    }",
+                    "    self.\(property.name) = \(property.storageName)",
+                ])
+
+            case .none:
+                lines.append(contentsOf: [
+                    "    if let \(property.storageName) = _storage.\(property.storageName) {",
+                    "        self.\(property.name) = \(property.storageName)",
+                    "    } else if let \(property.storageName) = (Swift.Optional<Any>.none as Any) as? \(property.type) {",
+                    "        self.\(property.name) = \(property.storageName)",
+                    "    } else {",
+                    "        throw FormaDecoder::DecodingError.dataCorrupted(",
+                    "            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
+                    "            debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "        )",
+                    "    }",
+                ])
+            }
         }
 
         lines.append("}")
+
+        lines.append("")
+        lines.append("private enum \(decodeHelperName) {")
+        lines.append("    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(")
+        lines.append("        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,")
+        lines.append("        _ type: T.Type,")
+        lines.append("        context: inout Context")
+        lines.append("    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Context {")
+        lines.append("        try decoder.decode(T.self, with: &context)")
+        lines.append("    }")
+        lines.append("    @_disfavoredOverload")
+        lines.append("    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(")
+        lines.append("        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,")
+        lines.append("        _ type: T.Type,")
+        lines.append("        context: inout Context")
+        lines.append("    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Void {")
+        lines.append("        try decoder.decode(T.self)")
+        lines.append("    }")
+        lines.append("}")
+
+        lines.append("")
+        lines.append("private struct \(storageName) {")
+        for property in properties {
+            lines.append("    var \(property.storageName): \(property.type)?")
+        }
+        lines.append("}")
+
         return lines.joined(separator: "\n")
     }
 
@@ -310,6 +367,25 @@ private extension StructDeclSyntax {
 }
 
 private extension TypeSyntax {
+    /// Whether this is syntactically an optional (or implicitly unwrapped optional) type.
+    var isOptionalType: Bool {
+        if self.is(OptionalTypeSyntax.self) || self.is(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
+            return true
+        }
+        if let attributed = self.as(AttributedTypeSyntax.self) {
+            return attributed.baseType.isOptionalType
+        }
+        if let tuple = self.as(TupleTypeSyntax.self),
+            tuple.elements.count == 1,
+            let element = tuple.elements.first,
+            element.firstName == nil,
+            element.secondName == nil
+        {
+            return element.type.isOptionalType
+        }
+        return false
+    }
+
     /// Finds a syntactically obvious non-`Decodable` type.
     ///
     /// The macro cannot resolve user-defined conformances, so this only reports

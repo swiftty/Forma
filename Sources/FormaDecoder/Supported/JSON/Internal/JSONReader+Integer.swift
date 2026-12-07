@@ -25,7 +25,7 @@ extension JSONReader {
         ) throws(JSONError) -> Self {
             var end = consumed
             while let byte = source[end] {
-                let isNumber = (UInt8._0 ... ._9).contains(byte) || (hex && byte._hexDigitValue != nil)
+                let isNumber = (._0 <= byte && byte <= ._9) || (hex && byte._hexDigitValue != nil)
 
                 if !isNumber {
                     break
@@ -148,7 +148,7 @@ extension JSONReader {
         let shift: T = 10
         while let digit = source[cursor] {
             let restDigit: T
-            if _fastPath((UInt8._0 ... ._9).contains(digit)) {
+            if _fastPath(._0 <= digit && digit <= ._9) {
                 cursor.increment()
                 restDigit = T(truncatingIfNeeded: digit - ._0)
             } else if digit == ._dot || digit == ._e || digit == ._E {

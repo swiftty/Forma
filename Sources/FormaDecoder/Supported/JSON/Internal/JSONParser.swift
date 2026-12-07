@@ -4,40 +4,89 @@ public import struct Foundation::CGFloat
 package struct JSONParser: Decoder, ~Escapable {
     @usableFromInline
     package var codingPath: CodingPath {
-        borrow {
-            state.codingPath
-        }
+        session.codingPath
     }
 
     @usableFromInline
     var state: ParsingState
 
+    /// The mutable decoding progress shared with the type-erased containers.
+    ///
+    /// The container wrappers are stored in an existential whose inline buffer
+    /// is three words. `RawSpan` cannot live in a class, so the immutable span
+    /// stays in the container and everything that changes while decoding lives
+    /// here. A container then consists of the span (16 bytes) and this
+    /// reference (8 bytes) and is stored inline instead of being boxed.
     @usableFromInline
-    var options: Ref<JSONDecoder.Options>
+    var session: Session
 
     @usableFromInline
-    @_lifetime(copy state, copy options)
-    init(state: consuming ParsingState, options: Ref<JSONDecoder.Options>) {
+    @_lifetime(copy state)
+    init(state: consuming ParsingState, options: UnsafePointer<JSONDecoder.Options>) {
+        let session = Session(
+            cursor: state.reader.cursor,
+            depth: 0,
+            codingPath: .init(),
+            isKnownUTF8: state.reader.source.isKnownUTF8,
+            options: options,
+        )
         self.state = state
-        self.options = options
+        self.session = session
+    }
+
+    @usableFromInline
+    @_lifetime(copy state)
+    init(state: consuming ParsingState, session: Session) {
+        self.state = state
+        self.session = session
     }
 }
 
 extension JSONParser {
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    mutating func withAnyDecoder<R: ~Copyable, E: Error>(
-        _ body: (inout any Decoder & ~Escapable) throws(E) -> R
-    ) throws(E) -> R {
-        var decoder: any Decoder & ~Escapable = self
-        do {
-            let result = try body(&decoder)
-            self = decoder as! JSONParser
-            return result
-        } catch {
-            self = decoder as! JSONParser
-            throw error
+    /// Mutable decoding progress shared between the parser and its containers.
+    ///
+    /// Reference semantics are intentional: copies of the parser and of a
+    /// container all observe the same cursor, depth and coding path.
+    @usableFromInline
+    final class Session {
+        @usableFromInline
+        var cursor: Cursor
+
+        @usableFromInline
+        var depth: Int
+
+        @usableFromInline
+        var codingPath: CodingPath
+
+        @usableFromInline
+        let isKnownUTF8: Bool
+
+        @usableFromInline
+        var options: UnsafePointer<JSONDecoder.Options>
+
+        @usableFromInline
+        init(
+            cursor: Cursor,
+            depth: Int,
+            codingPath: CodingPath,
+            isKnownUTF8: Bool,
+            options: UnsafePointer<JSONDecoder.Options>,
+        ) {
+            self.cursor = cursor
+            self.depth = depth
+            self.codingPath = codingPath
+            self.isKnownUTF8 = isKnownUTF8
+            self.options = options
+        }
+
+        @usableFromInline
+        func push(_ component: CodingPath.Component) {
+            codingPath.append(component)
+        }
+
+        @usableFromInline
+        func pop() {
+            codingPath.removeLast()
         }
     }
 }
@@ -57,21 +106,21 @@ package extension JSONParser {
         with context: inout Element.DecodingContext,
     ) throws(DecodingError) -> [Element]
     where Element: Decodable {
-        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
+        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-        guard try state.reader.expectArrayInfix(initial: true) >> .dataCorrupted(codingPath: state.codingPath) else {
+        guard try state.reader.expectArrayInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath) else {
             return []
         }
 
         var result: [Element] = []
 
         repeat {
-            state.push(.index(result.count))
-            defer { state.pop() }
+            session.push(.index(result.count))
+            defer { session.pop() }
 
             let value = try decode(Element.self, with: &context)
             result.append(value)
-        } while try state.reader.expectArrayInfix(initial: false) >> .dataCorrupted(codingPath: state.codingPath)
+        } while try state.reader.expectArrayInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
 
         return result
     }
@@ -83,16 +132,18 @@ package extension JSONParser {
         with context: inout Element.DecodingContext,
     ) throws(DecodingError) -> InlineArray<size, Element>
     where Element: Decodable {
-        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
+        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
         let result = try InlineArray<size, Element>({ (index: Int) throws(DecodingError) -> Element in
-            state.push(.index(index))
-            defer { state.pop() }
+            session.push(.index(index))
+            defer { session.pop() }
 
-            guard try state.reader.expectArrayInfix(initial: index == 0) >> .dataCorrupted(codingPath: state.codingPath)
+            guard
+                try state.reader.expectArrayInfix(initial: index == 0)
+                    >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Expected \(size) elements for \(type), but the array ended early.",
                     sourceLocation: state.reader.location(),
                 )
@@ -101,13 +152,15 @@ package extension JSONParser {
             return try decode(Element.self, with: &context)
         })
 
-        guard try state.reader.expectArrayInfix(initial: result.isEmpty) >> .dataCorrupted(codingPath: state.codingPath)
+        guard
+            try state.reader.expectArrayInfix(initial: result.isEmpty)
+                >> .dataCorrupted(codingPath: session.codingPath)
         else {
             return result
         }
 
         throw .dataCorrupted(
-            at: state.codingPath,
+            at: session.codingPath,
             debugDescription: "Expected \(size) elements for \(type), but the array contains more.",
             sourceLocation: state.reader.location(),
         )
@@ -131,20 +184,29 @@ package extension JSONParser {
         with context: inout Value.DecodingContext,
     ) throws(DecodingError) -> [Key: Value]
     where Key: CodingKeyRepresentable, Value: Decodable {
-        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
+        // The generic loop runs without specialization, so common concrete
+        // shapes get a fully specialized path.
+        if Key.self == String.self,
+            case .useDefaultKeys = session.options.pointee.keyDecodingStrategy
+        {
+            let result = try decodeStringKeyedDictionary(Value.self, with: &context)
+            return unsafeBitCast(result, to: [Key: Value].self)
+        }
+
+        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
         var result: [Key: Value] = [:]
-        guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: state.codingPath)
+        guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
         else {
             return result
         }
 
-        let keyDecodingStrategy = options.value.keyDecodingStrategy
+        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
 
         repeat {
             let stringKey =
                 try state.reader.parseStringOrIdentifierValue()
-                >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
+                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
 
             let hintKey: AnyCodingKey
             switch keyDecodingStrategy {
@@ -157,25 +219,56 @@ package extension JSONParser {
             case .custom(let converter):
                 // Only custom strategies observe the coding path, so avoid
                 // building a new path for the common strategies.
-                hintKey = AnyCodingKey(converter(state.codingPath.appending(.stringKey(stringKey))))
+                hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
             }
 
-            state.push(.init(key: hintKey))
-            defer { state.pop() }
+            session.push(.init(key: hintKey))
+            defer { session.pop() }
 
             guard let key = Key(codingKey: hintKey) else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
                     sourceLocation: state.reader.location(),
                 )
             }
 
-            try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: state.codingPath)
+            try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
 
             let value = try decode(Value.self, with: &context)
             result[key] = value
-        } while try state.reader.expectDictionaryInfix(initial: false) >> .dataCorrupted(codingPath: state.codingPath)
+        } while try state.reader.expectDictionaryInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
+
+        return result
+    }
+
+    @usableFromInline
+    @_lifetime(self: copy self)
+    @_specialize(where Value == Int)
+    @_specialize(where Value == String)
+    mutating func decodeStringKeyedDictionary<Value: Decodable>(
+        _ valueType: Value.Type,
+        with context: inout Value.DecodingContext,
+    ) throws(DecodingError) -> [String: Value] {
+        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+
+        var result: [String: Value] = [:]
+        guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
+        else {
+            return result
+        }
+
+        repeat {
+            let key =
+                try state.reader.parseStringOrIdentifierValue()
+                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+
+            session.push(.stringKey(key))
+            defer { session.pop() }
+
+            try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
+            result[key] = try decode(Value.self, with: &context)
+        } while try state.reader.expectDictionaryInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
 
         return result
     }
@@ -196,20 +289,20 @@ package extension JSONParser {
             return f(array)
         }
 
-        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
+        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-        guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: state.codingPath)
+        guard try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
         else {
             return [:]
         }
 
-        let keyDecodingStrategy = options.value.keyDecodingStrategy
+        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
         var result: [(Key, Value)] = []
 
         repeat {
             let stringKey =
                 try state.reader.parseStringOrIdentifierValue()
-                >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
+                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
 
             let hintKey: AnyCodingKey
             switch keyDecodingStrategy {
@@ -222,25 +315,25 @@ package extension JSONParser {
             case .custom(let converter):
                 // Only custom strategies observe the coding path, so avoid
                 // building a new path for the common strategies.
-                hintKey = AnyCodingKey(converter(state.codingPath.appending(.stringKey(stringKey))))
+                hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
             }
 
-            state.push(.init(key: hintKey))
-            defer { state.pop() }
+            session.push(.init(key: hintKey))
+            defer { session.pop() }
 
             guard let key = Key(codingKey: hintKey) else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
                     sourceLocation: state.reader.location(),
                 )
             }
 
-            try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: state.codingPath)
+            try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
 
             let value = try decode(Value.self, with: &context)
             result.append((key, value))
-        } while try state.reader.expectDictionaryInfix(initial: false) >> .dataCorrupted(codingPath: state.codingPath)
+        } while try state.reader.expectDictionaryInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
 
         return asKeyValuePairs(result)
     }
@@ -250,17 +343,17 @@ package extension JSONParser {
     @usableFromInline
     @_lifetime(self: copy self)
     mutating func decode(_: Bool.Type) throws(DecodingError) -> Bool {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
+        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
         return try state.reader.parseBool()
-            >> .typeMismatch(expectedTypeDescription: "boolean", codingPath: state.codingPath)
+            >> .typeMismatch(expectedTypeDescription: "boolean", codingPath: session.codingPath)
     }
 
     @usableFromInline
     @_lifetime(self: copy self)
     mutating func decode(_: String.Type) throws(DecodingError) -> String {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
+        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
         return try state.reader.parseStringValue()
-            >> .typeMismatch(expectedTypeDescription: "string", codingPath: state.codingPath)
+            >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
     }
 
     @inlinable
@@ -348,15 +441,27 @@ package extension JSONParser {
     }
 
     @usableFromInline
+    func buildNumberOutOfRangeError(
+        expected type: Any.Type,
+        received: String,
+    ) -> DecodingError {
+        .dataCorrupted(
+            at: session.codingPath,
+            debugDescription: "Parsed JSON number <\(received)> does not fit in \(type).",
+            sourceLocation: state.reader.location(),
+        )
+    }
+
+    @usableFromInline
     @_lifetime(self: copy self)
     mutating func _decodeInteger<T: FixedWidthInteger>(
         _ type: T.Type
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
+        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
 
         let result =
             try state.reader.parseInteger(as: type)
-            >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: state.codingPath)
+            >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
         switch result {
         case .value(let value):
             return value
@@ -367,7 +472,7 @@ package extension JSONParser {
             case nil:
                 double =
                     try state.reader.parseFloatingPoint(as: Double.self)
-                    >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: state.codingPath)
+                    >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
 
             case .infinity(let negative, let end):
                 state.reader.cursor = end
@@ -382,7 +487,7 @@ package extension JSONParser {
             case .value(let double):
                 guard let integer = T(exactly: double) else {
                     throw .dataCorrupted(
-                        at: state.codingPath,
+                        at: session.codingPath,
                         debugDescription: "Invalid number: \(String(double))",
                         sourceLocation: state.reader.location(),
                     )
@@ -390,7 +495,7 @@ package extension JSONParser {
 
                 if double.magnitude >= Double(sign: .plus, exponent: Double.significandBitCount + 1, significand: 1) {
                     throw .dataCorrupted(
-                        at: state.codingPath,
+                        at: session.codingPath,
                         debugDescription: "Invalid number: \(String(double))",
                         sourceLocation: state.reader.location(),
                     )
@@ -399,11 +504,11 @@ package extension JSONParser {
                 return integer
 
             case .outOfRange(let received):
-                throw state.buildNumberOutOfRangeError(expected: type, received: received)
+                throw buildNumberOutOfRangeError(expected: type, received: received)
             }
 
         case .outOfRange(let received):
-            throw state.buildNumberOutOfRangeError(expected: type, received: received)
+            throw buildNumberOutOfRangeError(expected: type, received: received)
         }
     }
 
@@ -440,45 +545,44 @@ package extension JSONParser {
     mutating func _decodeFloatingPoint<T: BinaryFloatingPoint>(
         _ type: T.Type
     ) throws(DecodingError) -> T {
-        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
+        _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
 
         let result =
             try state.reader.parseFloatingPoint(as: type)
-            >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: state.codingPath)
+            >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
         switch result {
         case .value(let value):
             return value
 
         case .outOfRange(let received):
-            throw state.buildNumberOutOfRangeError(expected: type, received: received)
+            throw buildNumberOutOfRangeError(expected: type, received: received)
         }
     }
 
     @usableFromInline
     @_lifetime(self: copy self)
     mutating func decodeNil() throws(DecodingError) -> Bool {
-        let ch = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: state.codingPath)
+        let ch = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
         guard ch == ._n else {
             return false
         }
 
-        try state.reader.parseNull() >> .typeMismatch(expectedTypeDescription: "null", codingPath: state.codingPath)
+        try state.reader.parseNull() >> .typeMismatch(expectedTypeDescription: "null", codingPath: session.codingPath)
         return true
     }
 }
 
 extension JSONParser {
 
+    /// The span-bound reader that walks the JSON bytes.
+    ///
+    /// Everything shared between copies of the parser (cursor checkpoint,
+    /// coding path, options) lives in `Session`; this type carries only the
+    /// reader, whose cursor is the working copy used while parsing.
     @usableFromInline
     struct ParsingState: ~Escapable {
         @usableFromInline
         var reader: JSONReader
-
-        @usableFromInline
-        var depth: Int
-
-        @usableFromInline
-        var codingPath: CodingPath
 
         @usableFromInline
         var isEOF: Bool {
@@ -487,31 +591,16 @@ extension JSONParser {
 
         @usableFromInline
         @_lifetime(copy reader)
-        init(reader: consuming JSONReader, depth: Int = 0, codingPath: CodingPath = .init()) {
+        init(reader: consuming JSONReader) {
             self.reader = reader
-            self.depth = depth
-            self.codingPath = codingPath
         }
 
         @usableFromInline
-        mutating func push(_ component: CodingPath.Component) {
-            codingPath.append(component)
-        }
-
-        @usableFromInline
-        mutating func pop() {
-            codingPath.removeLast()
-        }
-
-        @usableFromInline
-        func buildNumberOutOfRangeError(
-            expected type: Any.Type,
-            received: String,
-        ) -> DecodingError {
-            .dataCorrupted(
-                at: codingPath,
-                debugDescription: "Parsed JSON number <\(received)> does not fit in \(type).",
-                sourceLocation: reader.location(),
+        @_lifetime(copy span)
+        init(span: RawSpan, session: borrowing Session) {
+            self.reader = JSONReader(
+                source: Source(span: span, isKnownUTF8: session.isKnownUTF8),
+                cursor: session.cursor,
             )
         }
     }

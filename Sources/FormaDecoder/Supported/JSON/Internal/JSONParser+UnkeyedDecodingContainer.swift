@@ -6,13 +6,15 @@ extension JSONParser {
     package mutating func decode<T: ~Copyable>(
         body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) throws(DecodingError) -> T {
-        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: state.codingPath)
+        try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-        var container = AnyUnkeyedDecodingContainer(JSONUnkeyedContainer(state: state, options: options))
-        let result = try body(&container)
-
-        self = (container.inner as! JSONUnkeyedContainer).parser()
-        return result
+        var container = AnyUnkeyedDecodingContainer(
+            JSONUnkeyedContainer(state: state, session: session)
+        )
+        // See `decode(keyedBy:body:)`: the shared `session` holds all progress,
+        // so only the cursor has to be brought back to this parser.
+        defer { self.state.reader.cursor = session.cursor }
+        return try body(&container)
     }
 }
 
@@ -36,9 +38,10 @@ extension AnyUnkeyedDecodingContainer {
             return try inner.decode(with: &context, to: body, (repeat each props))
         }
 
-        let result = try jsonContainer.decode(to: body, (repeat each props))
-        inner = jsonContainer
-        return result
+        // Progress is kept in the shared `session`, so the copy returned by
+        // the cast already observes every mutation and there is nothing to
+        // write back into the existential.
+        return try jsonContainer.decode(to: body, (repeat each props))
     }
 
     @inlinable
@@ -53,31 +56,24 @@ extension AnyUnkeyedDecodingContainer {
             return try inner.decode(with: &context, to: body, (repeat each props))
         }
 
-        let result = try jsonContainer.decode(with: &context, to: body, (repeat each props))
-        inner = jsonContainer
-        return result
+        return try jsonContainer.decode(with: &context, to: body, (repeat each props))
     }
 }
 
 @usableFromInline
 struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
     @usableFromInline
-    var state: JSONParser.ParsingState
+    var span: RawSpan
 
     @usableFromInline
-    var options: Ref<JSONDecoder.Options>
+    var session: JSONParser.Session
 
     @usableFromInline
-    @_lifetime(copy state, copy options)
-    init(state: consuming JSONParser.ParsingState, options: consuming Ref<JSONDecoder.Options>) {
-        self.state = state
-        self.options = options
-    }
-
-    @usableFromInline
-    @_lifetime(copy self)
-    consuming func parser() -> JSONParser {
-        JSONParser(state: state, options: options)
+    @_lifetime(copy state)
+    init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
+        self.span = state.reader.source.bytes
+        self.session = session
+        self.session.cursor = state.reader.cursor
     }
 
     @inlinable
@@ -98,53 +94,107 @@ struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
+        // `self` is ~Escapable, so the shared session is copied into a local
+        // before the nested functions below capture it.
+        let session = self.session
+        var state = JSONParser.ParsingState(span: span, session: session)
+        defer { session.cursor = state.reader.cursor }
 
-        var decoders: [Int: ContainerValueDecoder<Any, Context>] = [:]
-        _ =
-            (repeat decoders.updateValue(
-                ContainerValueDecoder(
-                    decodeJSON: { decoder, context throws(DecodingError) in
-                        try (each props).value(&decoder, with: &context)
-                    }
-                ),
-                forKey: (each props).index,
-            ))
+        var propertyCount = 0
+        repeat propertyCount += _packElementCount((each props).index)
 
-        var results: [Int: Any] = [:]
-        var isInitial = true
-        var index = 0
+        return try withUnsafeTemporaryAllocation(
+            of: Any?.self, capacity: propertyCount,
+        ) { results throws(DecodingError) -> U in
 
-        while try state.reader.expectArrayInfix(initial: isInitial) >> .dataCorrupted(codingPath: state.codingPath) {
-            defer { isInitial = false }
+            results.initialize(repeating: nil)
+            defer { results.deinitialize() }
 
-            state.push(.index(index))
-            defer { state.pop() }
-            defer { index += 1 }
+            var isInitial = true
+            var index = 0
 
-            guard let decoder = decoders[index] else {
-                try state.reader.skipValue() >> .dataCorrupted(codingPath: state.codingPath)
-                continue
-            }
+            while try state.reader.expectArrayInfix(initial: isInitial)
+                >> .dataCorrupted(codingPath: session.codingPath)
+            {
+                defer { isInitial = false }
 
-            var valueParser = JSONParser(state: state, options: options)
-            let value = try decoder(&valueParser, with: &context)
-            results[index] = value
-            state = valueParser.state
-        }
+                session.push(.index(index))
+                defer { session.pop() }
+                defer { index += 1 }
 
-        func cast<Ti>(_ index: Int) throws(DecodingError) -> Ti {
-            guard let value = results[index] else {
-                var codingPath = state.codingPath
-                codingPath.append(.index(index))
-                throw .dataCorrupted(
-                    at: codingPath,
-                    debugDescription: "Expected a value at index \(index), but the array ended early.",
-                    sourceLocation: state.reader.location(),
+                var position: Int?
+                var matchIndex = 0
+                repeat _updateMatch((each props).index, target: index, position: &position, counter: &matchIndex)
+
+                guard let position else {
+                    try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                    continue
+                }
+
+                var valueParser = JSONParser(state: state, session: session)
+                var propertyIndex = 0
+                repeat try _decodePackValue(
+                    (each props).value,
+                    at: position,
+                    into: results,
+                    counter: &propertyIndex,
+                    parser: &valueParser,
+                    context: &context,
                 )
+                state = valueParser.state
             }
-            return value as! Ti
-        }
 
-        return try body(repeat cast((each props).index))
+            func cast<Ti>(
+                _ typeIndex: Int,
+                _ position: inout Int,
+                _ state: borrowing JSONParser.ParsingState,
+            ) throws(DecodingError) -> Ti {
+                let stored = results[position]
+                position += 1
+                if stored == nil, Ti.self == Void.self {
+                    return () as! Ti
+                }
+                guard let value = stored as? Ti else {
+                    var codingPath = session.codingPath
+                    codingPath.append(.index(typeIndex))
+                    throw .dataCorrupted(
+                        at: codingPath,
+                        debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
+                        sourceLocation: state.reader.location(),
+                    )
+                }
+                return value
+            }
+
+            var castPosition = 0
+            return try body(repeat cast((each props).index, &castPosition, state))
+        }
     }
+}
+
+/// Records the pack position of the property with the given index.
+@inlinable
+@inline(always)
+func _updateMatch(_ propertyIndex: Int, target: Int, position: inout Int?, counter: inout Int) {
+    if position == nil, propertyIndex == target {
+        position = counter
+    }
+    counter += 1
+}
+
+/// Decodes one pack element into its scratch slot when it is the requested one.
+@inlinable
+@inline(always)
+func _decodePackValue<Value, Context: ~Copyable & ~Escapable>(
+    _ decoder: ContainerValueDecoder<Value, Context>,
+    at position: Int,
+    into results: UnsafeMutableBufferPointer<Any?>,
+    counter: inout Int,
+    parser: inout JSONParser,
+    context: inout Context,
+) throws(DecodingError) {
+    if counter == position {
+        results[counter] = try decoder(&parser, with: &context) as Any
+    }
+    counter += 1
 }

@@ -4,7 +4,7 @@ package extension JSONParser {
     @usableFromInline
     @_lifetime(self: copy self)
     mutating func decode(_: Date.Type) throws(DecodingError) -> Date {
-        switch options.value.dateDecodingStrategy {
+        switch session.options.pointee.dateDecodingStrategy {
         case .deferredToDate:
             return Date(timeIntervalSinceReferenceDate: try decode(Double.self))
 
@@ -18,7 +18,7 @@ package extension JSONParser {
             let string = try decode(String.self)
             guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Expected date string to be ISO8601-formatted.",
                     sourceLocation: state.reader.location(),
                 )
@@ -29,7 +29,7 @@ package extension JSONParser {
             let string = try decode(String.self)
             guard let date = formatter.date(from: string) else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Expected date string to be \(formatter.dateFormat ?? "custom")-formatted.",
                     sourceLocation: state.reader.location(),
                 )

@@ -50,8 +50,24 @@ extension JSONReader {
 
     private mutating func skipString(quote: Unicode.Scalar) throws(JSONError) {
         cursor.increment(by: quote.utf8.count)
+        let quoteByte = quote.isASCII ? UInt8(truncatingIfNeeded: quote.value) : nil
 
-        while let ch = source[scalar: cursor] {
+        while true {
+            // Fast-forward over ordinary ASCII bytes; the scalar path only
+            // handles the closing quote, escapes and non-ASCII.
+            if let quoteByte {
+                while let byte = source[cursor],
+                    byte.isASCIIRange,
+                    byte != quoteByte,
+                    byte != ._backSlash
+                {
+                    cursor.increment()
+                }
+            }
+
+            guard let ch = source[scalar: cursor] else {
+                return
+            }
             if ch == quote {
                 cursor.increment(by: ch.utf8.count)
                 return

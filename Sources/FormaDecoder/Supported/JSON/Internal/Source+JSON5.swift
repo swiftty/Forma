@@ -99,8 +99,24 @@ extension Source {
     @inlinable
     @inline(always)
     func isTokenBoundary(at cursor: Cursor) -> Bool {
-        if isEOF(cursor) {
+        guard let byte = self[cursor] else {
             return true
+        }
+
+        // ASCII fast path: delimiters and whitespace are single bytes.
+        if _fastPath(byte.isASCIIRange) {
+            switch byte {
+            case ._sp, ._tab, ._newline, ._return, ._verticalTab, ._formFeed,
+                ._comma, ._colon, ._rightBracket, ._rightBrace:
+                return true
+
+            case ._slash:
+                guard let next = self[cursor, offset: 1] else { return false }
+                return next == ._slash || next == ._asterisk
+
+            default:
+                return false
+            }
         }
 
         guard let scalar = self[scalar: cursor] else {

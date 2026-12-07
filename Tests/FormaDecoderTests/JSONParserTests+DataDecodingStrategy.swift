@@ -33,16 +33,20 @@ private func decodeData(
     _ input: String,
     options: JSONDecoder.Options,
 ) throws(DecodingError) -> Data {
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    return try parser.decode(Data.self)
+    try withUnsafePointer(to: options) { options throws(DecodingError) in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        return try parser.decode(Data.self)
+    }
 }
 
 private func decodeDataAndValue(
     _ input: String,
     options: JSONDecoder.Options,
 ) throws(DecodingError) -> DataAndValue {
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    return try parser.decode(DataAndValue.self)
+    try withUnsafePointer(to: options) { options throws(DecodingError) in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        return try parser.decode(DataAndValue.self)
+    }
 }
 
 private func verifyDataCorrupted(

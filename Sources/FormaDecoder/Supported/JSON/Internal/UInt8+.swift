@@ -1,8 +1,10 @@
 extension UInt8 {
+    @usableFromInline static let _sp = UInt8(ascii: " ")
     /// "\r" CARRIAGE RETURN
     @usableFromInline static let _return = UInt8(ascii: "\r")
     /// "\n" LINE FEED
     @usableFromInline static let _newline = UInt8(ascii: "\n")
+    @usableFromInline static let _formFeed = 0x0C as UInt8
     @usableFromInline static let _tab = UInt8(ascii: "\t")
     /// "\v" "\u{000B}"
     @usableFromInline static let _verticalTab = UInt8(ascii: "\u{000B}")
@@ -34,6 +36,12 @@ extension UInt8 {
     @usableFromInline static let _backSlash = UInt8(ascii: "\\")
 
     @usableFromInline static let _slash = UInt8(ascii: "/")
+    @usableFromInline static let _asterisk = UInt8(ascii: "*")
+
+    @usableFromInline static let _comma = UInt8(ascii: ",")
+    @usableFromInline static let _colon = UInt8(ascii: ":")
+    @usableFromInline static let _rightBracket = UInt8(ascii: "]")
+    @usableFromInline static let _rightBrace = UInt8(ascii: "}")
 
     @usableFromInline
     var _hexDigitValue: UInt8? {
@@ -47,5 +55,11 @@ extension UInt8 {
             return self - ._A + 10
         }
         return nil
+    }
+
+    @inlinable
+    @inline(always)
+    var isASCIIRange: Bool {
+        self < 0x80
     }
 }

@@ -37,16 +37,20 @@ private func decodeDate(
     _ input: String,
     options: JSONDecoder.Options,
 ) throws(DecodingError) -> Date {
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    return try parser.decode(Date.self)
+    try withUnsafePointer(to: options) { options throws(DecodingError) in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        return try parser.decode(Date.self)
+    }
 }
 
 private func decodeDateAndValue(
     _ input: String,
     options: JSONDecoder.Options,
 ) throws(DecodingError) -> DateAndValue {
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    return try parser.decode(DateAndValue.self)
+    try withUnsafePointer(to: options) { options throws(DecodingError) in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        return try parser.decode(DateAndValue.self)
+    }
 }
 
 private func verifyDataCorrupted(
