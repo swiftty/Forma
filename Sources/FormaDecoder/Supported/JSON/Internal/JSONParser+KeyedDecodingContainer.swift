@@ -17,6 +17,51 @@ extension JSONParser {
     }
 }
 
+// MARK: - specialized forwarding
+
+// The protocol requirement is reached through an existential, which forces the
+// generic pack body to run without specialization (runtime tuple metadata,
+// value-witness copies and generic metadata instantiation). For the JSON
+// container the concrete type is known, and this overload is resolved
+// statically by the compiler. It re-enters the specialized implementation and
+// therefore keeps the type-erased API but restores static specialization.
+extension AnyKeyedDecodingContainer {
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+            var context: Void = ()
+            return try inner.decode(with: &context, to: body, (repeat each props))
+        }
+
+        let result = try jsonContainer.decode(to: body, (repeat each props))
+        inner = jsonContainer
+        return result
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        with context: inout Void,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+            return try inner.decode(with: &context, to: body, (repeat each props))
+        }
+
+        let result = try jsonContainer.decode(with: &context, to: body, (repeat each props))
+        inner = jsonContainer
+        return result
+    }
+}
+
 @usableFromInline
 struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
 

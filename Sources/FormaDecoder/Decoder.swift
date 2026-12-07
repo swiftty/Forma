@@ -215,6 +215,12 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U
+
+    @_lifetime(self: copy self)
+    mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U
 }
 
 extension KeyedDecodingContainer where Self: ~Escapable {
@@ -263,6 +269,12 @@ public protocol UnkeyedDecodingContainer: ~Escapable {
         with context: inout Context,
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
+    ) throws(DecodingError) -> U
+
+    @_lifetime(self: copy self)
+    mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
     ) throws(DecodingError) -> U
 }
 
