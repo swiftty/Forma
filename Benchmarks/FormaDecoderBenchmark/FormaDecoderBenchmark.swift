@@ -51,6 +51,28 @@ private let recordArrayData = Data(
         }.joined(separator: ",") + "]").utf8
 )
 
+// Slow-path fixtures: snake case keys and escaped keys keep the decoders off the raw-key fast paths.
+private let intDictionarySnakeCaseData = Data(
+    ("{"
+        + (0..<2_000).map { "\"key_\($0)\":\($0)" }.joined(separator: ",") + "}").utf8
+)
+
+private let recordArraySnakeCaseData = Data(
+    ("["
+        + (0..<100).map {
+            "{\"id\":\($0),\"name\":\"user\($0)\",\"is_active\":\($0.isMultiple(of: 2)),\"score\":\(Double($0) * 1.5)}"
+        }.joined(separator: ",") + "]").utf8
+)
+
+// The escaped keys decode to "id", "name", "isActive" and "score".
+private let recordArrayEscapedKeysData = Data(
+    ("["
+        + (0..<100).map {
+            "{\"i\\u0064\":\($0),\"na\\u006De\":\"user\($0)\","
+                + "\"is\\u0041ctive\":\($0.isMultiple(of: 2)),\"sc\\u006Fre\":\(Double($0) * 1.5)}"
+        }.joined(separator: ",") + "]").utf8
+)
+
 let benchmarks: @Sendable () -> Void = {
 
     // Keep the measurement windows as short as possible while still collecting
@@ -96,6 +118,60 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    // Slow paths: only `.useDefaultKeys` with unescaped keys reaches the keyed container's raw-key fast path,
+    // and only `.useDefaultKeys` reaches the specialized string-keyed dictionary path. These benchmarks
+    // measure the flows that miss those optimizations.
+    let snakeCaseOptions = FormaDecoder::JSONDecoder.Options(keyDecodingStrategy: .convertFromSnakeCase)
+
+    Benchmark("FormaDecoder intDictionary convertFromSnakeCase", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! FormaDecoder::JSONDecoder(options: snakeCaseOptions)
+                .decode([String: Int].self, from: intDictionarySnakeCaseData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation intDictionary convertFromSnakeCase", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let decoder = Foundation::JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let result = try! decoder.decode([String: Int].self, from: intDictionarySnakeCaseData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("FormaDecoder nestedRecords convertFromSnakeCase", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! FormaDecoder::JSONDecoder(options: snakeCaseOptions)
+                .decode([BenchmarkRecord].self, from: recordArraySnakeCaseData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation nestedRecords convertFromSnakeCase", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let decoder = Foundation::JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let result = try! decoder.decode([BenchmarkRecord].self, from: recordArraySnakeCaseData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("FormaDecoder nestedRecords escapedKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! FormaDecoder::JSONDecoder()
+                .decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation nestedRecords escapedKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Foundation::JSONDecoder().decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
+            blackHole(result)
+        }
+    }
+
     do {
         func fixture() -> Data {
             do {
@@ -117,7 +193,7 @@ let benchmarks: @Sendable () -> Void = {
         // thresholds.
         var openAPIConfig = Benchmark.defaultConfiguration
         openAPIConfig.warmupIterations = 2
-        openAPIConfig.maxDuration = .seconds(6)
+        openAPIConfig.maxDuration = .seconds(10)
 
         Benchmark("FormaDecoder OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
