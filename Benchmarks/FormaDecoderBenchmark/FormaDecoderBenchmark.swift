@@ -53,11 +53,20 @@ private let recordArrayData = Data(
 
 let benchmarks: @Sendable () -> Void = {
 
+    // Keep the measurement windows as short as possible while still collecting
+    // enough samples for stable statistics:
+    // - warm up first so caches and the allocator are in a steady state
+    // - 2s of measured time still yields well over a thousand samples for the
+    //   slowest micro benchmark, keeping the standard error of the p75 far
+    //   below the 5% relative regression thresholds
+    // - maxIterations caps the benchmarks that are fast enough to reach the
+    //   sample limit before the time limit, so they do not spend CI time
+    //   collecting samples they do not need
     Benchmark.defaultConfiguration.warmupIterations = 10
-    Benchmark.defaultConfiguration.maxDuration = .seconds(30)
+    Benchmark.defaultConfiguration.maxDuration = .seconds(2)
+    Benchmark.defaultConfiguration.maxIterations = 4_000
 
-    var config = Benchmark.defaultConfiguration
-    config.maxIterations = 100_000
+    let config = Benchmark.defaultConfiguration
 
     Benchmark("FormaDecoder intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
@@ -102,14 +111,22 @@ let benchmarks: @Sendable () -> Void = {
 
         let fixture = fixture()
 
-        Benchmark("FormaDecoder OpenAPIDocument") { benchmark in
+        // A single OpenAPI decode takes ~150-230ms, so a shorter window still
+        // collects dozens of samples; the per-sample spread is small (p25-p99
+        // stay within a few percent), so p75 remains well inside the 5%
+        // thresholds.
+        var openAPIConfig = Benchmark.defaultConfiguration
+        openAPIConfig.warmupIterations = 2
+        openAPIConfig.maxDuration = .seconds(6)
+
+        Benchmark("FormaDecoder OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
                 let result = try! FormaDecoder::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
                 blackHole(result)
             }
         }
 
-        Benchmark("Foundation OpenAPIDocument") { benchmark in
+        Benchmark("Foundation OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
                 let result = try! Foundation::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
                 blackHole(result)
