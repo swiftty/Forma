@@ -206,14 +206,112 @@ public extension Decoder where Self: ~Escapable {
 
 // MARK: - JSONKeyedDecodingContainer
 
-public protocol JSONKeyedDecodingContainer<Key>: ~Copyable, ~Escapable {
+public protocol KeyedDecodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
+
+    @_lifetime(self: copy self)
+    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+        with context: inout Context,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
+    ) throws(DecodingError) -> U
+
+    @_lifetime(self: copy self)
+    mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U
+}
+
+extension KeyedDecodingContainer where Self: ~Escapable {
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        var context: Void = ()
+        return try decode(with: &context, to: body, (repeat each props))
+    }
+}
+
+public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
+
+    @usableFromInline
+    var inner: any KeyedDecodingContainer<Key> & ~Escapable
+
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
+        self.inner = container
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+        with context: inout Context,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
+    ) throws(DecodingError) -> U {
+        try inner.decode(with: &context, to: body, (repeat each props))
+    }
 }
 
 // MARK: - JSONUnkeyedDecodingContainer
 
-public protocol JSONUnkeyedDecodingContainer: ~Copyable, ~Escapable {
+public protocol UnkeyedDecodingContainer: ~Escapable {
 
+    @_lifetime(self: copy self)
+    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+        with context: inout Context,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
+    ) throws(DecodingError) -> U
+
+    @_lifetime(self: copy self)
+    mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U
+}
+
+extension UnkeyedDecodingContainer where Self: ~Escapable {
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        var context: Void = ()
+        return try decode(with: &context, to: body, (repeat each props))
+    }
+}
+
+public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable {
+    @usableFromInline
+    var inner: any UnkeyedDecodingContainer & ~Escapable
+
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any UnkeyedDecodingContainer & ~Escapable) {
+        self.inner = container
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+        with context: inout Context,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
+    ) throws(DecodingError) -> U {
+        try inner.decode(with: &context, to: body, (repeat each props))
+    }
 }
 
 // MARK: - primitive types

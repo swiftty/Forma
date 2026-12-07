@@ -9,15 +9,62 @@ extension JSONParser {
     ) throws(DecodingError) -> T {
         try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: state.codingPath)
 
-        var container = AnyKeyedDecodingContainer<Key>(state: state, options: options)
+        var container = AnyKeyedDecodingContainer<Key>(JSONKeyedDecodingContainer(state: state, options: options))
         let result = try body(&container)
 
-        self = container.parser()
+        self = (container.inner as! JSONKeyedDecodingContainer<Key>).parser()
         return result
     }
 }
 
-public struct AnyKeyedDecodingContainer<Key: CodingKey>: JSONKeyedDecodingContainer<Key>, ~Copyable, ~Escapable {
+// MARK: - specialized forwarding
+
+// The protocol requirement is reached through an existential, which forces the
+// generic pack body to run without specialization (runtime tuple metadata,
+// value-witness copies and generic metadata instantiation). For the JSON
+// container the concrete type is known, and this overload is resolved
+// statically by the compiler. It re-enters the specialized implementation and
+// therefore keeps the type-erased API but restores static specialization.
+extension AnyKeyedDecodingContainer {
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+            var context: Void = ()
+            return try inner.decode(with: &context, to: body, (repeat each props))
+        }
+
+        let result = try jsonContainer.decode(to: body, (repeat each props))
+        inner = jsonContainer
+        return result
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<each T, U: ~Copyable>(
+        with context: inout Void,
+        to body: (repeat each T) -> U,
+        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+    ) throws(DecodingError) -> U {
+        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+            return try inner.decode(with: &context, to: body, (repeat each props))
+        }
+
+        let result = try jsonContainer.decode(with: &context, to: body, (repeat each props))
+        inner = jsonContainer
+        return result
+    }
+}
+
+@usableFromInline
+struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+
     @usableFromInline
     var state: JSONParser.ParsingState
 
@@ -36,25 +83,11 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: JSONKeyedDecodingContai
     consuming func parser() -> JSONParser {
         JSONParser(state: state, options: options)
     }
-}
-
-extension AnyKeyedDecodingContainer {
 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U {
-        var context: Void = ()
-        return try decode(with: &context, to: body, (repeat each props))
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
         with context: inout Context,
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
