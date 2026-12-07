@@ -87,15 +87,17 @@ private func decodeKeyedValue<Key: CodingKey, T>(
     _ body: (inout AnyKeyedDecodingContainer<Key>) throws -> T,
 ) throws(DecodingError) -> T {
     let options = JSONDecoder.Options()
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    return try parser.decode(keyedBy: type) {
-        (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
-        do {
-            return try body(&container)
-        } catch let error as DecodingError {
-            throw error
-        } catch {
-            throw .dataCorrupted(debugDescription: "Unexpected error: \(error)")
+    return try withUnsafePointer(to: options) { options throws(DecodingError) in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        return try parser.decode(keyedBy: type) {
+            (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
+            do {
+                return try body(&container)
+            } catch let error as DecodingError {
+                throw error
+            } catch {
+                throw .dataCorrupted(debugDescription: "Unexpected error: \(error)")
+            }
         }
     }
 }

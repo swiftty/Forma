@@ -11,7 +11,7 @@ public protocol Decodable: ~Copyable {
 // MARK: -
 
 public protocol Decoder: ~Escapable {
-    var codingPath: CodingPath { borrow }
+    var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
     mutating func decode<T>(
@@ -201,6 +201,28 @@ public extension Decoder where Self: ~Escapable {
     where Key: CodingKeyRepresentable, Value: Decodable, Value.DecodingContext == Void {
         var context: Void = ()
         return try decode(type, with: &context)
+    }
+}
+
+extension Decoder where Self: ~Escapable {
+    /// Calls `body` with an existential view of this decoder.
+    ///
+    /// `body` may mutate the decoder through the existential; the concrete
+    /// decoder is written back afterwards, also when `body` throws.
+    @usableFromInline
+    @_lifetime(self: copy self)
+    mutating func withAnyDecoder<R: ~Copyable, E: Error>(
+        _ body: (inout any Decoder & ~Escapable) throws(E) -> R
+    ) throws(E) -> R {
+        var erased: any Decoder & ~Escapable = self
+        do {
+            let result = try body(&erased)
+            self = erased as! Self
+            return result
+        } catch {
+            self = erased as! Self
+            throw error
+        }
     }
 }
 

@@ -1,65 +1,35 @@
-import Foundation
-
 public struct ContainerValueDecoder<Out: ~Copyable, Context: ~Copyable & ~Escapable> {
     @usableFromInline
     let _decode: (inout any Decoder & ~Escapable, inout Context) throws(DecodingError) -> Out
 
-    /// A JSON-specific variant of ``_decode`` that avoids boxing the parser in
-    /// an existential for the common macro-generated decoders.
-    @usableFromInline
-    let _decodeJSON: (inout JSONParser, inout Context) throws(DecodingError) -> Out
-
-    @usableFromInline
-    init(
-        _decode: @escaping (inout any Decoder & ~Escapable, inout Context) throws(DecodingError) -> Out,
-        decodeJSON: @escaping (inout JSONParser, inout Context) throws(DecodingError) -> Out,
-    ) {
-        self._decode = _decode
-        self._decodeJSON = decodeJSON
-    }
-
-    /// Creates a decoder that only knows how to decode through an existential.
-    ///
-    /// Used for user-provided custom decoding bodies; the JSON path falls back
-    /// to calling the existential-based closure.
     @usableFromInline
     init(_decode: @escaping (inout any Decoder & ~Escapable, inout Context) throws(DecodingError) -> Out) {
         self._decode = _decode
-        self._decodeJSON = { decoder, context throws(DecodingError) in
-            try decoder.withAnyDecoder { anyDecoder throws(DecodingError) in
-                try _decode(&anyDecoder, &context)
-            }
-        }
-    }
-
-    /// Creates a JSON-only decoder used by typed containers to erase property
-    /// decoders without also paying for an existential-based closure.
-    ///
-    /// The decoder must never be called through the existential path.
-    @usableFromInline
-    init(decodeJSON: @escaping (inout JSONParser, inout Context) throws(DecodingError) -> Out) {
-        self._decode = { _, _ throws(DecodingError) in
-            preconditionFailure("JSON-only container decoder used through an existential decoder")
-        }
-        self._decodeJSON = decodeJSON
     }
 
     @usableFromInline
-    func callAsFunction(
+    package func callAsFunction(
         _ decoder: inout any Decoder & ~Escapable,
         with context: inout Context,
     ) throws(DecodingError) -> Out {
-        return try _decode(&decoder, &context)
+        try _decode(&decoder, &context)
     }
-}
 
-extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
+    /// Calls the decoder with its concrete type.
+    ///
+    /// ``_decode`` is declared over an existential so that it can be stored
+    /// independently of the decoder. Swift requires an `inout` existential
+    /// argument to be declared as the existential type, so this overload
+    /// performs the round-trip while keeping the concrete type at the call
+    /// site.
     @usableFromInline
-    func callAsFunction(
-        _ decoder: inout JSONParser,
+    package func callAsFunction<D: Decoder & ~Escapable>(
+        _ decoder: inout D,
         with context: inout Context,
     ) throws(DecodingError) -> Out {
-        return try _decodeJSON(&decoder, &context)
+        try decoder.withAnyDecoder { erased throws(DecodingError) in
+            try _decode(&erased, &context)
+        }
     }
 }
 
@@ -73,12 +43,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try body(&decoder)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.withAnyDecoder { anyDecoder throws(DecodingError) in
-                    try body(&anyDecoder)
-                }
-            },
+            }
         )
     }
 
@@ -89,10 +54,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode([Element].self)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode([Element].self)
-            },
+            }
         )
     }
 
@@ -105,10 +67,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode(InlineArray<size, Element>.self)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode(InlineArray<size, Element>.self)
-            },
+            }
         )
     }
 
@@ -119,10 +78,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode([K: V].self)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode([K: V].self)
-            },
+            }
         )
     }
 
@@ -135,10 +91,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode(KeyValuePairs<K, V>.self)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode(KeyValuePairs<K, V>.self)
-            },
+            }
         )
     }
 
@@ -151,10 +104,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode(keyedBy: type, body: body)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode(keyedBy: type, body: body)
-            },
+            }
         )
     }
 
@@ -166,10 +116,7 @@ extension ContainerValueDecoder where Context == Void {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode(body: body)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode(body: body)
-            },
+            }
         )
     }
 }
@@ -184,12 +131,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
         return .init(
             _decode: { decoder, context throws(DecodingError) in
                 try body(&decoder, &context)
-            },
-            decodeJSON: { decoder, context throws(DecodingError) in
-                try decoder.withAnyDecoder { anyDecoder throws(DecodingError) in
-                    try body(&anyDecoder, &context)
-                }
-            },
+            }
         )
     }
 
@@ -200,10 +142,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
         return .init(
             _decode: { decoder, context throws(DecodingError) in
                 try decoder.decode(Out.self, with: &context)
-            },
-            decodeJSON: { decoder, context throws(DecodingError) in
-                try decoder.decode(Out.self, with: &context)
-            },
+            }
         )
     }
 
@@ -215,10 +154,7 @@ extension ContainerValueDecoder where Context: ~Copyable & ~Escapable {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
                 try decoder.decode(Out.self)
-            },
-            decodeJSON: { decoder, _ throws(DecodingError) in
-                try decoder.decode(Out.self)
-            },
+            }
         )
     }
 

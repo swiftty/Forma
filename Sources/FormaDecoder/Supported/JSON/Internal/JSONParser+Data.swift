@@ -4,7 +4,7 @@ package extension JSONParser {
     @usableFromInline
     @_lifetime(self: copy self)
     mutating func decode(_: Data.Type) throws(DecodingError) -> Data {
-        switch options.value.dataDecodingStrategy {
+        switch session.options.pointee.dataDecodingStrategy {
         case .deferredToData:
             return Data(try decode([UInt8].self))
 
@@ -12,7 +12,7 @@ package extension JSONParser {
             let string = try decode(String.self)
             guard let data = Data(base64Encoded: string) else {
                 throw .dataCorrupted(
-                    at: state.codingPath,
+                    at: session.codingPath,
                     debugDescription: "Encountered Data is not valid Base64.",
                     sourceLocation: state.reader.location(),
                 )

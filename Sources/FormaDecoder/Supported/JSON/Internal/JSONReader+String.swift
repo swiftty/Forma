@@ -156,8 +156,26 @@ extension JSONReader {
         var ranges: [Range<Cursor>]?
         var hasEscapes = false
         var open = cursor
+        let quoteByte = quoteSign.isASCII ? UInt8(truncatingIfNeeded: quoteSign.value) : nil
 
-        while let scalar = source[scalar: cursor] {
+        while true {
+            // Fast-forward over ordinary ASCII bytes. The scalar path below
+            // only has to run for quotes, escapes, line breaks and non-ASCII.
+            if let quoteByte {
+                while let byte = source[cursor],
+                    byte.isASCIIRange,
+                    byte != quoteByte,
+                    byte != ._backSlash,
+                    byte != ._newline,
+                    byte != ._return
+                {
+                    cursor.increment()
+                }
+            }
+
+            guard let scalar = source[scalar: cursor] else {
+                break
+            }
             if scalar == quoteSign {
                 let content = open..<cursor
                 cursor.increment(by: scalar.utf8.count)

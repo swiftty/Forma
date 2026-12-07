@@ -19,6 +19,7 @@ struct JSONReader: ~Escapable {
         self.init(source: Source(data: data, isKnownUTF8: isKnownUTF8), cursor: .zero)
     }
 
+    @usableFromInline
     @_lifetime(copy source)
     init(source: consuming Source, cursor: Cursor) {
         self.source = source
@@ -87,7 +88,35 @@ extension JSONReader {
             throw .brokenJSON(at: source.location(at: commentStart))
         }
 
-        while !source.isEOF(start) {
+        while let firstByte = source[start] {
+            // ASCII fast path: JSON whitespace and delimiters are single bytes,
+            // so avoid decoding a scalar for every byte of whitespace.
+            if firstByte.isASCIIRange {
+                let byte = firstByte
+                switch byte {
+                case ._sp, ._tab, ._newline, ._return, ._verticalTab, ._formFeed:
+                    start.increment()
+                    continue
+
+                case ._slash:
+                    switch source[start, offset: 1] {
+                    case ._slash:
+                        try consumeEndToLineComment()
+                        continue
+
+                    case ._asterisk:
+                        try consumeEndToBlockComment()
+                        continue
+
+                    default:
+                        return UnicodeScalar(byte)
+                    }
+
+                default:
+                    return UnicodeScalar(byte)
+                }
+            }
+
             guard let scalar = source[scalar: start] else {
                 throw .brokenJSON(at: source.location(at: start))
             }

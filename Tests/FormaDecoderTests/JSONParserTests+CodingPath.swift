@@ -38,12 +38,14 @@ private struct CodingPathOuter: Decodable {
 func `test codingPath includes nested keyed components`() {
     let input = #"{"a": {"b": "value"}}"#
     let options = JSONDecoder.Options()
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    do {
-        _ = try parser.decode(CodingPathOuter.self)
-        Issue.record("Expected decoding to fail")
-    } catch {
-        #expect(error.codingPath.components == [.stringKey("a"), .stringKey("b")])
+    withUnsafePointer(to: options) { options in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        do throws(DecodingError) {
+            _ = try parser.decode(CodingPathOuter.self)
+            Issue.record("Expected decoding to fail")
+        } catch {
+            #expect(error.codingPath.components == [.stringKey("a"), .stringKey("b")])
+        }
     }
 }
 
@@ -51,12 +53,14 @@ func `test codingPath includes nested keyed components`() {
 func `test codingPath includes unkeyed index`() {
     let input = #"[1, "value"]"#
     let options = JSONDecoder.Options()
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    do {
-        _ = try parser.decode([Int].self)
-        Issue.record("Expected decoding to fail")
-    } catch {
-        #expect(error.codingPath.components == [.index(1)])
+    withUnsafePointer(to: options) { options in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        do throws(DecodingError) {
+            _ = try parser.decode([Int].self)
+            Issue.record("Expected decoding to fail")
+        } catch {
+            #expect(error.codingPath.components == [.index(1)])
+        }
     }
 }
 
@@ -64,12 +68,14 @@ func `test codingPath includes unkeyed index`() {
 func `test codingPath includes dictionary key`() {
     let input = #"{"a": "value"}"#
     let options = JSONDecoder.Options()
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    do {
-        _ = try parser.decode([String: Int].self)
-        Issue.record("Expected decoding to fail")
-    } catch {
-        #expect(error.codingPath.components == [.stringKey("a")])
+    withUnsafePointer(to: options) { options in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        do throws(DecodingError) {
+            _ = try parser.decode([String: Int].self)
+            Issue.record("Expected decoding to fail")
+        } catch {
+            #expect(error.codingPath.components == [.stringKey("a")])
+        }
     }
 }
 
@@ -77,11 +83,13 @@ func `test codingPath includes dictionary key`() {
 func `test codingPath includes integer dictionary key`() {
     let input = #"{"1": "value"}"#
     let options = JSONDecoder.Options()
-    var parser = JSONParser(state: .init(reader: JSONReader(input)), options: Ref(options))
-    do {
-        _ = try parser.decode([Int: Int].self)
-        Issue.record("Expected decoding to fail")
-    } catch {
-        #expect(error.codingPath.components == [.intKey(1)])
+    withUnsafePointer(to: options) { options in
+        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+        do throws(DecodingError) {
+            _ = try parser.decode([Int: Int].self)
+            Issue.record("Expected decoding to fail")
+        } catch {
+            #expect(error.codingPath.components == [.intKey(1)])
+        }
     }
 }

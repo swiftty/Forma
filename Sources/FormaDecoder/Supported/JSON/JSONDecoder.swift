@@ -103,8 +103,10 @@ public struct JSONDecoder: ~Copyable, ~Escapable {
         from data: Data,
     ) throws(DecodingError) -> T
     where T: Decodable, T.DecodingContext == Void {
-        var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: Ref(options))
-        return try parser.decode(type)
+        try withUnsafePointer(to: options) { options throws(DecodingError) in
+            var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: options)
+            return try parser.decode(type)
+        }
     }
 
     public consuming func decode<T: ~Copyable>(
@@ -113,7 +115,9 @@ public struct JSONDecoder: ~Copyable, ~Escapable {
         with context: inout T.DecodingContext,
     ) throws(DecodingError) -> T
     where T: Decodable {
-        var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: Ref(options))
-        return try parser.decode(type, with: &context)
+        try withUnsafePointer(to: options) { options throws(DecodingError) in
+            var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: options)
+            return try parser.decode(type, with: &context)
+        }
     }
 }

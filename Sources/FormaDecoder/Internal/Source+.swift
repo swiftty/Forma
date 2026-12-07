@@ -1,5 +1,16 @@
 import Foundation
 
+#if canImport(Darwin)
+    import Darwin
+
+    @usableFromInline
+    func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
+        Darwin::memcmp(lhs, rhs, count) == 0
+    }
+#else
+    #error("memcmp not supported")
+#endif
+
 extension Source {
     @inlinable
     @inline(always)
@@ -15,7 +26,14 @@ extension Source {
     func bytesEqual(_ subrange: Range<Cursor>, _ utf8: String.UTF8View) -> Bool {
         let extracted = extracting(unchecked: subrange)
         return extracted.withUnsafeBytes { buffer in
-            buffer.count == utf8.count && buffer.elementsEqual(utf8)
+            guard buffer.count == utf8.count else { return false }
+            return utf8.withContiguousStorageIfAvailable { expected in
+                guard let base = buffer.baseAddress, let expectedBase = expected.baseAddress else {
+                    // empty buffer both
+                    return true
+                }
+                return memcmp(base, expectedBase, count: expected.count)
+            } ?? buffer.elementsEqual(utf8)
         }
     }
 }

@@ -68,11 +68,18 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           exit 0
+      - name: Prepare comment
+        id: comment
+        shell: bash
+        run: |
+          echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
         uses: thollander/actions-comment-pull-request@v2.5.0
         with:
           comment_tag: performance-report
           message: |
+            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+
             ## Performance comparison
 
             ${{ steps.check.outputs.report }}
