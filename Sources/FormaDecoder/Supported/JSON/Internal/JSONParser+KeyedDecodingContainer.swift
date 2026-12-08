@@ -1,151 +1,214 @@
-import Foundation
+#if SupportJSON
+    import Foundation
 
-extension JSONParser {
-    @usableFromInline
-    @_lifetime(self: copy self)
-    package mutating func decode<Key: CodingKey, T: ~Copyable>(
-        keyedBy type: Key.Type,
-        body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
-    ) throws(DecodingError) -> T {
-        try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+    extension JSONParser {
+        @usableFromInline
+        @_lifetime(self: copy self)
+        package mutating func decode<Key: CodingKey, T: ~Copyable>(
+            keyedBy type: Key.Type,
+            body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
+        ) throws(DecodingError) -> T {
+            try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-        var container = AnyKeyedDecodingContainer<Key>(
-            JSONKeyedDecodingContainer(state: state, session: session)
-        )
-        // The container keeps its progress in the shared `session`, so only
-        // the cursor has to be brought back to this parser.
-        defer { self.state.reader.cursor = session.cursor }
-        return try body(&container)
+            var container = AnyKeyedDecodingContainer<Key>(
+                JSONKeyedDecodingContainer(state: state, session: session)
+            )
+            // The container keeps its progress in the shared `session`, so only
+            // the cursor has to be brought back to this parser.
+            defer { self.state.reader.cursor = session.cursor }
+            return try body(&container)
+        }
     }
-}
 
-// MARK: - specialized forwarding
+    // MARK: - specialized forwarding
 
-// The protocol requirement is reached through an existential, which forces the
-// generic pack body to run without specialization (runtime tuple metadata,
-// value-witness copies and generic metadata instantiation). For the JSON
-// container the concrete type is known, and this overload is resolved
-// statically by the compiler. It re-enters the specialized implementation and
-// therefore keeps the type-erased API but restores static specialization.
-extension AnyKeyedDecodingContainer {
+    // The protocol requirement is reached through an existential, which forces the
+    // generic pack body to run without specialization (runtime tuple metadata,
+    // value-witness copies and generic metadata instantiation). For the JSON
+    // container the concrete type is known, and this overload is resolved
+    // statically by the compiler. It re-enters the specialized implementation and
+    // therefore keeps the type-erased API but restores static specialization.
+    extension AnyKeyedDecodingContainer {
 
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U {
-        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
-            var context: Void = ()
-            return try inner.decode(with: &context, to: body, (repeat each props))
+        @inlinable
+        @inline(always)
+        @_lifetime(self: copy self)
+        public mutating func decode<each T, U: ~Copyable>(
+            to body: (repeat each T) -> U,
+            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+        ) throws(DecodingError) -> U {
+            guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+                var context: Void = ()
+                return try inner.decode(with: &context, to: body, (repeat each props))
+            }
+
+            // Progress is kept in the shared `session`, so the copy returned by
+            // the cast already observes every mutation and there is nothing to
+            // write back into the existential.
+            return try jsonContainer.decode(to: body, (repeat each props))
         }
 
-        // Progress is kept in the shared `session`, so the copy returned by
-        // the cast already observes every mutation and there is nothing to
-        // write back into the existential.
-        return try jsonContainer.decode(to: body, (repeat each props))
+        @inlinable
+        @inline(always)
+        @_lifetime(self: copy self)
+        public mutating func decode<each T, U: ~Copyable>(
+            with context: inout Void,
+            to body: (repeat each T) -> U,
+            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
+        ) throws(DecodingError) -> U {
+            guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
+                return try inner.decode(with: &context, to: body, (repeat each props))
+            }
+
+            return try jsonContainer.decode(with: &context, to: body, (repeat each props))
+        }
     }
 
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
-        with context: inout Void,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U {
-        guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
-            return try inner.decode(with: &context, to: body, (repeat each props))
+    @usableFromInline
+    struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+
+        @usableFromInline
+        var span: RawSpan
+
+        @usableFromInline
+        var session: JSONParser.Session
+
+        @usableFromInline
+        @_lifetime(copy state)
+        init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
+            self.span = state.reader.source.bytes
+            self.session = session
+            self.session.cursor = state.reader.cursor
         }
 
-        return try jsonContainer.decode(with: &context, to: body, (repeat each props))
-    }
-}
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+            with context: inout Context,
+            to body: (repeat each T) -> U,
+            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
+        ) throws(DecodingError) -> U {
+            // `self` is ~Escapable, so the shared session is copied into a local
+            // before the nested functions below capture it.
+            let session = self.session
+            var state = JSONParser.ParsingState(span: span, session: session)
+            defer { session.cursor = state.reader.cursor }
+            // Property decoders stay in the pack and are selected while expanding
+            // it, which avoids erasing each property to a closure. Results live in
+            // a stack buffer: a keyed container is created for every object in the
+            // document, so heap allocations here dominate small-object decoding.
+            var propertyCount = 0
+            repeat propertyCount += _packElementCount((each props).key)
 
-@usableFromInline
-struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+            // A single `Void` property is the macro's wildcard decoder: it
+            // receives every key and decides what to decode from the coding path.
+            var isVoidProperty = false
+            repeat isVoidProperty = _isVoidType((each T).self)
+            let isWildcard = propertyCount == 1 && isVoidProperty
 
-    @usableFromInline
-    var span: RawSpan
+            let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
+            let usesDefaultKeys: Bool
+            if case .useDefaultKeys = keyDecodingStrategy {
+                usesDefaultKeys = true
+            } else {
+                usesDefaultKeys = false
+            }
 
-    @usableFromInline
-    var session: JSONParser.Session
+            return try withUnsafeTemporaryAllocation(
+                of: Any?.self, capacity: propertyCount,
+            ) { results throws(DecodingError) -> U in
 
-    @usableFromInline
-    @_lifetime(copy state)
-    init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
-        self.span = state.reader.source.bytes
-        self.session = session
-        self.session.cursor = state.reader.cursor
-    }
+                results.initialize(repeating: nil)
+                defer { results.deinitialize() }
 
-    @usableFromInline
-    @_lifetime(self: copy self)
-    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
-        with context: inout Context,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
-    ) throws(DecodingError) -> U {
-        // `self` is ~Escapable, so the shared session is copied into a local
-        // before the nested functions below capture it.
-        let session = self.session
-        var state = JSONParser.ParsingState(span: span, session: session)
-        defer { session.cursor = state.reader.cursor }
-        // Property decoders stay in the pack and are selected while expanding
-        // it, which avoids erasing each property to a closure. Results live in
-        // a stack buffer: a keyed container is created for every object in the
-        // document, so heap allocations here dominate small-object decoding.
-        var propertyCount = 0
-        repeat propertyCount += _packElementCount((each props).key)
+                var isInitial = true
+                while try state.reader.expectDictionaryInfix(initial: isInitial)
+                    >> .dataCorrupted(codingPath: session.codingPath)
+                {
+                    defer { isInitial = false }
 
-        // A single `Void` property is the macro's wildcard decoder: it
-        // receives every key and decides what to decode from the coding path.
-        var isVoidProperty = false
-        repeat isVoidProperty = _isVoidType((each T).self)
-        let isWildcard = propertyCount == 1 && isVoidProperty
+                    let keyToken =
+                        try state.reader.parseStringOrIdentifierRange()
+                        >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
 
-        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
-        let usesDefaultKeys: Bool
-        if case .useDefaultKeys = keyDecodingStrategy {
-            usesDefaultKeys = true
-        } else {
-            usesDefaultKeys = false
-        }
+                    // Fast path: unescaped keys under the default strategy can be
+                    // compared against the property keys as raw bytes, without
+                    // materializing a `String` for every key. Matching and decoding
+                    // happen in a single pack expansion.
+                    var separatorConsumed = false
+                    if _fastPath(usesDefaultKeys), case .range(let range, false) = keyToken {
+                        try state.reader.expectDictionaryKeySeparator()
+                            >> .dataCorrupted(codingPath: session.codingPath)
+                        separatorConsumed = true
 
-        return try withUnsafeTemporaryAllocation(
-            of: Any?.self, capacity: propertyCount,
-        ) { results throws(DecodingError) -> U in
+                        var wildcardComponent: CodingPath.Component?
+                        if isWildcard {
+                            let wildcardKey =
+                                try state.reader.source.string(of: .range(range, hasEscapes: false))
+                                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                            wildcardComponent = .stringKey(wildcardKey)
+                        }
 
-            results.initialize(repeating: nil)
-            defer { results.deinitialize() }
+                        var valueParser = JSONParser(state: state, session: session)
+                        var erasedDecoder: any Decoder & ~Escapable = valueParser
+                        var position: Int?
+                        var propertyIndex = 0
+                        var wildcardConsumed = false
+                        repeat try _matchAndDecode(
+                            (each props).key,
+                            (each props).value,
+                            keyRange: range,
+                            isWildcard: isWildcard,
+                            wildcardComponent: wildcardComponent,
+                            wildcardConsumed: &wildcardConsumed,
+                            position: &position,
+                            counter: &propertyIndex,
+                            parser: &valueParser,
+                            erasedDecoder: &erasedDecoder,
+                            context: &context,
+                            results: results,
+                        )
+                        state = (erasedDecoder as! JSONParser).state
 
-            var isInitial = true
-            while try state.reader.expectDictionaryInfix(initial: isInitial)
-                >> .dataCorrupted(codingPath: session.codingPath)
-            {
-                defer { isInitial = false }
+                        if isWildcard {
+                            if !wildcardConsumed {
+                                try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                            }
+                            continue
+                        }
+                        if position != nil {
+                            continue
+                        }
+                    }
 
-                let keyToken =
-                    try state.reader.parseStringOrIdentifierRange()
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                    let stringKey =
+                        try state.reader.source.string(of: keyToken)
+                        >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
 
-                // Fast path: unescaped keys under the default strategy can be
-                // compared against the property keys as raw bytes, without
-                // materializing a `String` for every key. Matching and decoding
-                // happen in a single pack expansion.
-                var separatorConsumed = false
-                if _fastPath(usesDefaultKeys), case .range(let range, false) = keyToken {
-                    try state.reader.expectDictionaryKeySeparator()
-                        >> .dataCorrupted(codingPath: session.codingPath)
-                    separatorConsumed = true
+                    let hintKey: AnyCodingKey
+                    switch keyDecodingStrategy {
+                    case .useDefaultKeys:
+                        hintKey = AnyCodingKey(stringValue: stringKey)
 
-                    var wildcardComponent: CodingPath.Component?
-                    if isWildcard {
-                        let wildcardKey =
-                            try state.reader.source.string(of: .range(range, hasEscapes: false))
-                            >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
-                        wildcardComponent = .stringKey(wildcardKey)
+                    case .convertFromSnakeCase:
+                        hintKey = AnyCodingKey(stringValue: stringKey.lowerCamelCaseFromSnakeCase())
+
+                    case .custom(let converter):
+                        // Only custom strategies observe the coding path, so avoid
+                        // building a new path for the common strategies.
+                        hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
+                    }
+
+                    if !separatorConsumed {
+                        try state.reader.expectDictionaryKeySeparator()
+                            >> .dataCorrupted(codingPath: session.codingPath)
+                    }
+
+                    guard let key = hintKey.convert(to: Key.self) else {
+                        session.push(.init(key: hintKey))
+                        defer { session.pop() }
+                        try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                        continue
                     }
 
                     var valueParser = JSONParser(state: state, session: session)
@@ -156,9 +219,9 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
                     repeat try _matchAndDecode(
                         (each props).key,
                         (each props).value,
-                        keyRange: range,
+                        key: key,
                         isWildcard: isWildcard,
-                        wildcardComponent: wildcardComponent,
+                        wildcardComponent: .init(key: hintKey),
                         wildcardConsumed: &wildcardConsumed,
                         position: &position,
                         counter: &propertyIndex,
@@ -173,181 +236,120 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
                         if !wildcardConsumed {
                             try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                         }
-                        continue
-                    }
-                    if position != nil {
-                        continue
-                    }
-                }
-
-                let stringKey =
-                    try state.reader.source.string(of: keyToken)
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
-
-                let hintKey: AnyCodingKey
-                switch keyDecodingStrategy {
-                case .useDefaultKeys:
-                    hintKey = AnyCodingKey(stringValue: stringKey)
-
-                case .convertFromSnakeCase:
-                    hintKey = AnyCodingKey(stringValue: stringKey.lowerCamelCaseFromSnakeCase())
-
-                case .custom(let converter):
-                    // Only custom strategies observe the coding path, so avoid
-                    // building a new path for the common strategies.
-                    hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
-                }
-
-                if !separatorConsumed {
-                    try state.reader.expectDictionaryKeySeparator()
-                        >> .dataCorrupted(codingPath: session.codingPath)
-                }
-
-                guard let key = hintKey.convert(to: Key.self) else {
-                    session.push(.init(key: hintKey))
-                    defer { session.pop() }
-                    try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-                    continue
-                }
-
-                var valueParser = JSONParser(state: state, session: session)
-                var erasedDecoder: any Decoder & ~Escapable = valueParser
-                var position: Int?
-                var propertyIndex = 0
-                var wildcardConsumed = false
-                repeat try _matchAndDecode(
-                    (each props).key,
-                    (each props).value,
-                    key: key,
-                    isWildcard: isWildcard,
-                    wildcardComponent: .init(key: hintKey),
-                    wildcardConsumed: &wildcardConsumed,
-                    position: &position,
-                    counter: &propertyIndex,
-                    parser: &valueParser,
-                    erasedDecoder: &erasedDecoder,
-                    context: &context,
-                    results: results,
-                )
-                state = (erasedDecoder as! JSONParser).state
-
-                if isWildcard {
-                    if !wildcardConsumed {
+                    } else if position == nil {
                         try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                     }
-                } else if position == nil {
-                    try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                 }
+
+                func cast<Ti>(
+                    _ type: Key,
+                    _ index: inout Int,
+                    _ state: borrowing JSONParser.ParsingState,
+                ) throws(DecodingError) -> Ti {
+                    let stored = results[index]
+                    index += 1
+                    if stored == nil, Ti.self == Void.self {
+                        return () as! Ti
+                    }
+                    // A single conditional cast covers both the type check and the
+                    // conversion. A missing value stays nil and therefore still fails
+                    // for non-optional properties while producing nil for optionals.
+                    guard let value = stored as? Ti else {
+                        throw .dataCorrupted(
+                            at: session.codingPath.appending(.init(key: type)),
+                            debugDescription:
+                                "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
+                            sourceLocation: state.reader.location(),
+                        )
+                    }
+                    return value
+                }
+
+                var castIndex = 0
+                return body(repeat try cast((each props).key, &castIndex, state))
             }
+        }
+    }
 
-            func cast<Ti>(
-                _ type: Key,
-                _ index: inout Int,
-                _ state: borrowing JSONParser.ParsingState,
-            ) throws(DecodingError) -> Ti {
-                let stored = results[index]
-                index += 1
-                if stored == nil, Ti.self == Void.self {
-                    return () as! Ti
-                }
-                // A single conditional cast covers both the type check and the
-                // conversion. A missing value stays nil and therefore still fails
-                // for non-optional properties while producing nil for optionals.
-                guard let value = stored as? Ti else {
-                    throw .dataCorrupted(
-                        at: session.codingPath.appending(.init(key: type)),
-                        debugDescription:
-                            "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
-                        sourceLocation: state.reader.location(),
-                    )
-                }
-                return value
+    /// Counts one element of a pack expansion.
+    @inlinable
+    @inline(always)
+    func _packElementCount<T>(_ value: T) -> Int {
+        1
+    }
+
+    /// Whether a pack element is `Void`.
+    @inlinable
+    @inline(always)
+    func _isVoidType<T>(_ type: T.Type) -> Bool {
+        type is Void.Type
+    }
+
+    /// Matches a raw JSON key against one pack element and decodes it on a hit.
+    @inlinable
+    @inline(always)
+    func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
+        _ key: Key,
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        keyRange: Range<Cursor>,
+        isWildcard: Bool,
+        wildcardComponent: CodingPath.Component?,
+        wildcardConsumed: inout Bool,
+        position: inout Int?,
+        counter: inout Int,
+        parser: inout JSONParser,
+        erasedDecoder: inout any Decoder & ~Escapable,
+        context: inout Context,
+        results: UnsafeMutableBufferPointer<Any?>,
+    ) throws(DecodingError) {
+        if position == nil,
+            isWildcard
+                || (key.intValue == nil
+                    && parser.state.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
+        {
+            position = counter
+            parser.session.push(isWildcard ? wildcardComponent! : .init(key: key))
+            defer { parser.session.pop() }
+            let before = (erasedDecoder as! JSONParser).state.reader.cursor
+            results[counter] = try decoder(&erasedDecoder, with: &context) as Any
+            if isWildcard {
+                wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
             }
-
-            var castIndex = 0
-            return body(repeat try cast((each props).key, &castIndex, state))
         }
+        counter += 1
     }
-}
 
-/// Counts one element of a pack expansion.
-@inlinable
-@inline(always)
-func _packElementCount<T>(_ value: T) -> Int {
-    1
-}
-
-/// Whether a pack element is `Void`.
-@inlinable
-@inline(always)
-func _isVoidType<T>(_ type: T.Type) -> Bool {
-    type is Void.Type
-}
-
-/// Matches a raw JSON key against one pack element and decodes it on a hit.
-@inlinable
-@inline(always)
-func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
-    _ key: Key,
-    _ decoder: ContainerValueDecoder<Value, Context>,
-    keyRange: Range<Cursor>,
-    isWildcard: Bool,
-    wildcardComponent: CodingPath.Component?,
-    wildcardConsumed: inout Bool,
-    position: inout Int?,
-    counter: inout Int,
-    parser: inout JSONParser,
-    erasedDecoder: inout any Decoder & ~Escapable,
-    context: inout Context,
-    results: UnsafeMutableBufferPointer<Any?>,
-) throws(DecodingError) {
-    if position == nil,
-        isWildcard
-            || (key.intValue == nil
-                && parser.state.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
-    {
-        position = counter
-        parser.session.push(isWildcard ? wildcardComponent! : .init(key: key))
-        defer { parser.session.pop() }
-        let before = (erasedDecoder as! JSONParser).state.reader.cursor
-        results[counter] = try decoder(&erasedDecoder, with: &context) as Any
-        if isWildcard {
-            wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
+    /// Matches a materialized key against one pack element and decodes it on a hit.
+    @inlinable
+    @inline(always)
+    func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
+        _ propertyKey: Key,
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        key: Key,
+        isWildcard: Bool,
+        wildcardComponent: CodingPath.Component?,
+        wildcardConsumed: inout Bool,
+        position: inout Int?,
+        counter: inout Int,
+        parser: inout JSONParser,
+        erasedDecoder: inout any Decoder & ~Escapable,
+        context: inout Context,
+        results: UnsafeMutableBufferPointer<Any?>,
+    ) throws(DecodingError) {
+        if position == nil,
+            isWildcard
+                || (propertyKey.stringValue == key.stringValue
+                    && propertyKey.intValue == key.intValue)
+        {
+            position = counter
+            parser.session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
+            defer { parser.session.pop() }
+            let before = (erasedDecoder as! JSONParser).state.reader.cursor
+            results[counter] = try decoder(&erasedDecoder, with: &context) as Any
+            if isWildcard {
+                wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
+            }
         }
+        counter += 1
     }
-    counter += 1
-}
-
-/// Matches a materialized key against one pack element and decodes it on a hit.
-@inlinable
-@inline(always)
-func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
-    _ propertyKey: Key,
-    _ decoder: ContainerValueDecoder<Value, Context>,
-    key: Key,
-    isWildcard: Bool,
-    wildcardComponent: CodingPath.Component?,
-    wildcardConsumed: inout Bool,
-    position: inout Int?,
-    counter: inout Int,
-    parser: inout JSONParser,
-    erasedDecoder: inout any Decoder & ~Escapable,
-    context: inout Context,
-    results: UnsafeMutableBufferPointer<Any?>,
-) throws(DecodingError) {
-    if position == nil,
-        isWildcard
-            || (propertyKey.stringValue == key.stringValue
-                && propertyKey.intValue == key.intValue)
-    {
-        position = counter
-        parser.session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
-        defer { parser.session.pop() }
-        let before = (erasedDecoder as! JSONParser).state.reader.cursor
-        results[counter] = try decoder(&erasedDecoder, with: &context) as Any
-        if isWildcard {
-            wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
-        }
-    }
-    counter += 1
-}
+#endif

@@ -16,6 +16,10 @@ let package = Package(
             targets: ["FormaDecoder", "FormaDecoderMacros"]
         ),
     ],
+    traits: [
+        .default(enabledTraits: ["SupportJSON"]),
+        .trait(name: "SupportJSON", description: "JSONDecoder support"),
+    ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
         // .package(url: "https://github.com/swiftty/swift-project-starter", from: "0.3.0"),

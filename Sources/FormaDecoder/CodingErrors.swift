@@ -51,97 +51,100 @@ public struct ErrorLocation: Equatable, Hashable, Sendable {
     }
 }
 
-// MARK: - JSONError
-@usableFromInline
-package struct JSONError: Error, Sendable {
+#if SupportJSON
+    // MARK: - JSONError
     @usableFromInline
-    package enum Kind: Sendable, Equatable {
-        case unexpectedEndOfFile
-        case unexpectedCharacter
-        case invalidType
-        case brokenJSON
+    package struct JSONError: Error, Sendable {
+        @usableFromInline
+        package enum Kind: Sendable, Equatable {
+            case unexpectedEndOfFile
+            case unexpectedCharacter
+            case invalidType
+            case brokenJSON
+        }
+
+        package var kind: Kind
+        package var location: ErrorLocation?
+
+        @usableFromInline
+        init(kind: Kind, location: ErrorLocation? = nil) {
+            self.kind = kind
+            self.location = location
+        }
     }
 
-    package var kind: Kind
-    package var location: ErrorLocation?
+    extension JSONError {
+        @usableFromInline
+        static var unexpectedEndOfFile: Self {
+            JSONError(kind: .unexpectedEndOfFile)
+        }
+
+        @usableFromInline
+        static func unexpectedCharacter(at location: Source.Location) -> Self {
+            JSONError(
+                kind: .unexpectedCharacter,
+                location: .init(line: location.line, column: location.column),
+            )
+        }
+
+        @usableFromInline
+        static func invalidType(at location: Source.Location) -> Self {
+            JSONError(
+                kind: .invalidType,
+                location: .init(line: location.line, column: location.column),
+            )
+        }
+
+        @usableFromInline
+        static func brokenJSON(at location: Source.Location) -> Self {
+            JSONError(
+                kind: .brokenJSON,
+                location: .init(line: location.line, column: location.column),
+            )
+        }
+    }
 
     @usableFromInline
-    init(kind: Kind, location: ErrorLocation? = nil) {
-        self.kind = kind
-        self.location = location
-    }
-}
-
-extension JSONError {
-    @usableFromInline
-    static var unexpectedEndOfFile: Self {
-        JSONError(kind: .unexpectedEndOfFile)
+    enum _DecodingErrorTag {
+        case dataCorrupted(codingPath: CodingPath = .init())
+        case typeMismatch(expectedTypeDescription: String, codingPath: CodingPath = .init())
     }
 
     @usableFromInline
-    static func unexpectedCharacter(at location: Source.Location) -> Self {
-        JSONError(
-            kind: .unexpectedCharacter,
-            location: .init(line: location.line, column: location.column),
-        )
-    }
-
-    @usableFromInline
-    static func invalidType(at location: Source.Location) -> Self {
-        JSONError(
-            kind: .invalidType,
-            location: .init(line: location.line, column: location.column),
-        )
-    }
-
-    @usableFromInline
-    static func brokenJSON(at location: Source.Location) -> Self {
-        JSONError(
-            kind: .brokenJSON,
-            location: .init(line: location.line, column: location.column),
-        )
-    }
-}
-
-@usableFromInline
-enum _DecodingErrorTag {
-    case dataCorrupted(codingPath: CodingPath = .init())
-    case typeMismatch(expectedTypeDescription: String, codingPath: CodingPath = .init())
-}
-
-@usableFromInline
-func >> <T>(
-    _ body: @autoclosure () throws(JSONError) -> T,
-    tag: @autoclosure () -> _DecodingErrorTag,
-) throws(DecodingError) -> T {
-    do {
-        return try body()
-    } catch {
-        switch tag() {
-        case .dataCorrupted(let codingPath):
-            throw .dataCorrupted(at: codingPath, sourceLocation: error.location)
-
-        case .typeMismatch(let expectedTypeDescription, let codingPath):
-            switch error.kind {
-            case .invalidType:
-                throw .typeMismatch(
-                    expectedTypeDescription: expectedTypeDescription,
-                    actualValueDescription: "invalid type",
-                    at: codingPath,
-                    sourceLocation: error.location,
-                )
-
-            case .brokenJSON, .unexpectedCharacter:
-                throw .typeMismatch(
-                    expectedTypeDescription: expectedTypeDescription,
-                    actualValueDescription: "invalid type",
-                    at: codingPath,
-                    sourceLocation: error.location,
-                )
-
-            case .unexpectedEndOfFile:
+    func >> <T>(
+        _ body: @autoclosure () throws(JSONError) -> T,
+        tag: @autoclosure () -> _DecodingErrorTag,
+    ) throws(DecodingError) -> T {
+        do {
+            return try body()
+        } catch {
+            switch tag() {
+            case .dataCorrupted(let codingPath):
                 throw .dataCorrupted(at: codingPath, sourceLocation: error.location)
+
+            case .typeMismatch(let expectedTypeDescription, let codingPath):
+                switch error.kind {
+                case .invalidType:
+                    throw .typeMismatch(
+                        expectedTypeDescription: expectedTypeDescription,
+                        actualValueDescription: "invalid type",
+                        at: codingPath,
+                        sourceLocation: error.location,
+                    )
+
+                case .brokenJSON, .unexpectedCharacter:
+                    throw .typeMismatch(
+                        expectedTypeDescription: expectedTypeDescription,
+                        actualValueDescription: "invalid type",
+                        at: codingPath,
+                        sourceLocation: error.location,
+                    )
+
+                case .unexpectedEndOfFile:
+                    throw .dataCorrupted(at: codingPath, sourceLocation: error.location)
+                }
             }
         }
     }
-}
+
+#endif
