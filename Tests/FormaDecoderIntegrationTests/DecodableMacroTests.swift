@@ -59,6 +59,25 @@
         }
     }
 
+    @Decodable
+    struct Parent {
+        var child: Child
+    }
+
+    extension Parent {
+        @Decodable
+        struct Child {
+            var value: Int
+            var infered = "Hello"
+            var other: Other
+        }
+
+        @Decodable
+        struct Other {
+            var value: Float
+        }
+    }
+
     private struct MacroContext: ~Copyable {
         var factor: Int
     }
