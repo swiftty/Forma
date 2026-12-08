@@ -11,7 +11,9 @@ DerivedData/
 /.vscode
 
 # .github/workflows/benchmark.yml
-.benchmarkBaselines
+/Benchmarks/.build
+/Benchmarks/.swiftpm
+/Benchmarks/.benchmarkBaselines
 benchmark-compare.md
 benchmark-check.md
 Benchmarks/FormaDecoderBenchmark/Fixtures/openapi.oas.json

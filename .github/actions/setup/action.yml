@@ -7,6 +7,7 @@ runs:
       with:
         path: |
           .build
+          Benchmarks/.build
         key: ${{ runner.os }}-build-${{ hashFiles('**/Package.resolved') }}
         restore-keys: |
           ${{ runner.os }}-build-
