@@ -88,52 +88,41 @@
                 }
                 throw .brokenJSON(at: source.location(at: commentStart))
             }
+            func consumeCommentIfPresent() throws(JSONError) -> Bool {
+                guard source[start] == ._slash else { return false }
+                switch source[start, offset: 1] {
+                case ._slash:
+                    try consumeEndToLineComment()
+                    return true
+
+                case ._asterisk:
+                    try consumeEndToBlockComment()
+                    return true
+
+                default:
+                    return false
+                }
+            }
 
             while let firstByte = source[start] {
                 // ASCII fast path: JSON whitespace and delimiters are single bytes,
                 // so avoid decoding a scalar for every byte of whitespace.
                 if firstByte.isASCIIRange {
-                    let byte = firstByte
-                    switch byte {
-                    case ._sp, ._tab, ._newline, ._return, ._verticalTab, ._formFeed:
+                    if firstByte.isJSONWhitespace {
                         start.increment()
                         continue
-
-                    case ._slash:
-                        switch source[start, offset: 1] {
-                        case ._slash:
-                            try consumeEndToLineComment()
-                            continue
-
-                        case ._asterisk:
-                            try consumeEndToBlockComment()
-                            continue
-
-                        default:
-                            return UnicodeScalar(byte)
-                        }
-
-                    default:
-                        return UnicodeScalar(byte)
                     }
+                    if try consumeCommentIfPresent() {
+                        continue
+                    }
+                    return UnicodeScalar(firstByte)
                 }
 
                 guard let scalar = source[scalar: start] else {
                     throw .brokenJSON(at: source.location(at: start))
                 }
-                if scalar == ._slash {
-                    switch source[scalar: start, offset: 1] {
-                    case ._slash:
-                        try consumeEndToLineComment()
-                        continue
-
-                    case ._asterisk:
-                        try consumeEndToBlockComment()
-                        continue
-
-                    default:
-                        return scalar
-                    }
+                if try consumeCommentIfPresent() {
+                    continue
                 }
 
                 let whitespaceLength = source.lengthForWhitespace(scalar, at: start) ?? 0

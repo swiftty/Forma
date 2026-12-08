@@ -139,6 +139,37 @@
             return next == ._slash || next == ._asterisk
         }
 
+        /// Advances `cursor` over the ordinary ASCII bytes of a quoted string.
+        ///
+        /// The scan stops at EOF, at `quote`, at a reverse solidus, or - when
+        /// `stoppingAtLineBreaks` is true - at an unescaped line feed or carriage
+        /// return. Those bytes need the scalar path for validation or decoding.
+        @inlinable
+        @inline(always)
+        func scanStringContent(from cursor: Cursor, quote: UInt8, stoppingAtLineBreaks: Bool) -> Cursor {
+            var cursor = cursor
+            if stoppingAtLineBreaks {
+                while let byte = self[cursor],
+                    byte.isASCIIRange,
+                    byte != quote,
+                    byte != ._backSlash,
+                    byte != ._newline,
+                    byte != ._return
+                {
+                    cursor.increment()
+                }
+            } else {
+                while let byte = self[cursor],
+                    byte.isASCIIRange,
+                    byte != quote,
+                    byte != ._backSlash
+                {
+                    cursor.increment()
+                }
+            }
+            return cursor
+        }
+
         /// The number of bytes occupied by JSON5 whitespace at `cursor`.
         ///
         /// Returns 0 when the bytes at `cursor` are not JSON5 whitespace.
