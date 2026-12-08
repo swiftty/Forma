@@ -229,6 +229,307 @@ private func `empty structure`() {
 }
 
 @Test
+private func `nested structure`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        struct Parent {
+            var child: Child
+        }
+
+        extension Parent {
+            @Decodable
+            struct Child {
+                var value: Int
+                var infered = "Hello"
+                var other: Other
+            }
+
+            @Decodable
+            struct Other {
+                var value: Float
+            }
+        }
+        """,
+        expandedSource: """
+            struct Parent {
+                var child: Child
+            }
+
+            extension Parent {
+                struct Child {
+                    var value: Int
+                    var infered = "Hello"
+                    var other: Other
+
+                    private typealias _$valueType = Int
+
+                    private typealias _$otherType = Other
+                }
+                struct Other {
+                    var value: Float
+
+                    private typealias _$valueType = Float
+                }
+            }
+
+            extension Parent: FormaDecoder::Decodable {
+                init(
+                    from decoder: inout some FormaDecoder::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(FormaDecoder::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu_()
+                    let _propertyDecoder = FormaDecoder::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(FormaDecoder::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .child:
+                            _storage._$child = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Child.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.child, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    guard let _$child = _storage._$child else {
+                        throw FormaDecoder::DecodingError.dataCorrupted(
+                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.child.stringValue)]),
+                            debugDescription: "Expected a value for key \\(CodingKeys.child.stringValue), but the key was not found.",
+                        )
+                    }
+                    self.child = _$child
+                }
+
+                private enum __macro_local_15PropertyStoragefMu_Helpers {
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu_ {
+                    var _$child: Child?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case child
+                }
+            }
+
+            extension Parent.Child: FormaDecoder::Decodable {
+                init(
+                    from decoder: inout some FormaDecoder::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(FormaDecoder::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu0_()
+                    let _propertyDecoder = FormaDecoder::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(FormaDecoder::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .value:
+                            _storage._$value = try Self.__macro_local_15PropertyStoragefMu0_Helpers.decode(&decoder, _$valueType.self, context: &context)
+                        case .infered:
+                            _storage._$infered = try Self.__macro_local_15PropertyStoragefMu0_Helpers.decode(&decoder, _$FieldWitness._$infered.self, context: &context)
+                        case .other:
+                            _storage._$other = try Self.__macro_local_15PropertyStoragefMu0_Helpers.decode(&decoder, _$otherType.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.value, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    guard let _$value = _storage._$value else {
+                        throw FormaDecoder::DecodingError.dataCorrupted(
+                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                        )
+                    }
+                    self.value = _$value
+                    if let _$infered = _storage._$infered {
+                        self.infered = _$infered
+                    } else if let _$infered = (Swift.Optional<Any>.none as Any) as? _$FieldWitness._$infered {
+                        self.infered = _$infered
+                    } else {
+                        throw FormaDecoder::DecodingError.dataCorrupted(
+                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.infered.stringValue)]),
+                            debugDescription: "Expected a value for key \\(CodingKeys.infered.stringValue), but the key was not found.",
+                        )
+                    }
+                    guard let _$other = _storage._$other else {
+                        throw FormaDecoder::DecodingError.dataCorrupted(
+                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.other.stringValue)]),
+                            debugDescription: "Expected a value for key \\(CodingKeys.other.stringValue), but the key was not found.",
+                        )
+                    }
+                    self.other = _$other
+                }
+
+                private enum __macro_local_15PropertyStoragefMu0_Helpers {
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu0_ {
+                    var _$value: _$valueType?
+                    var _$infered: _$FieldWitness._$infered?
+                    var _$other: _$otherType?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case value
+                    case infered
+                    case other
+                }
+
+                private protocol _$FieldTypes {
+                    associatedtype _$infered
+                    static var _$inferedDefault: _$infered {
+                        get
+                    }
+                }
+
+                private enum _$FieldWitness: _$FieldTypes {
+                    static let _$inferedDefault = "Hello"
+                }
+            }
+
+            extension Parent.Other: FormaDecoder::Decodable {
+                init(
+                    from decoder: inout some FormaDecoder::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(FormaDecoder::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu1_()
+                    let _propertyDecoder = FormaDecoder::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(FormaDecoder::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .value:
+                            _storage._$value = try Self.__macro_local_15PropertyStoragefMu1_Helpers.decode(&decoder, _$valueType.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.value, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    guard let _$value = _storage._$value else {
+                        throw FormaDecoder::DecodingError.dataCorrupted(
+                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                        )
+                    }
+                    self.value = _$value
+                }
+
+                private enum __macro_local_15PropertyStoragefMu1_Helpers {
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: FormaDecoder::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any FormaDecoder::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(FormaDecoder::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu1_ {
+                    var _$value: _$valueType?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case value
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
 private func `computed and static properties are ignored`() {
     assertMacroExpansion(
         """

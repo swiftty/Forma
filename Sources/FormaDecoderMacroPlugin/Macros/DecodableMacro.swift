@@ -3,7 +3,42 @@ import SwiftSyntaxBuilder
 import SwiftSyntaxMacros
 import SwiftDiagnostics
 
-struct DecodableMacro: ExtensionMacro {
+struct DecodableMacro: MemberMacro, ExtensionMacro {
+    // MARK: - Member expansion
+
+    /// Declares aliases for the property types inside the structure itself.
+    ///
+    /// The conformance extension is generated on the fully qualified type
+    /// (e.g. `Parent.Child`). Swift resolves unqualified names in such an
+    /// extension against the extended type only, so sibling nested types of the
+    /// parent (e.g. `Parent.Other`) are not in scope there. Aliases declared as
+    /// members of the structure keep the original lexical scope, and the
+    /// extension refers to them instead of the raw type syntax.
+    static func expansion(
+        of node: AttributeSyntax,
+        providingMembersOf declaration: some DeclGroupSyntax,
+        conformingTo protocols: [TypeSyntax],
+        in context: some MacroExpansionContext,
+    ) throws -> [DeclSyntax] {
+        guard let structDecl = declaration.as(StructDeclSyntax.self),
+            !structDecl.hasManualDecodableConformance,
+            !structDecl.hasDecodableInitializer,
+            isNested(structDecl, in: context)
+        else {
+            return []
+        }
+
+        let aliases = storedProperties(of: structDecl, in: context, diagnose: false)
+            .filter { $0.isOptional != nil }
+        return aliases.map { property in
+            DeclSyntax(
+                stringLiteral: "private typealias \(property.typeAliasName) = \(property.type)"
+            )
+        }
+    }
+
+    // MARK: - Extension expansion
+
     static func expansion(
         of node: AttributeSyntax,
         attachedTo declaration: some DeclGroupSyntax,
@@ -22,7 +57,7 @@ struct DecodableMacro: ExtensionMacro {
         }
 
         // A manual conformance already provides everything the macro would add.
-        guard !structDecl.inheritedTypeNames.contains(where: isDecodableTypeName) else {
+        guard !structDecl.hasManualDecodableConformance else {
             return []
         }
 
@@ -30,19 +65,8 @@ struct DecodableMacro: ExtensionMacro {
         let hasCodingKeys = structDecl.memberBlock.members.contains { member in
             member.decl.declaresType(named: "CodingKeys")
         }
-        let hasInitializer = structDecl.memberBlock.members.contains { member in
-            guard let initializer = member.decl.as(InitializerDeclSyntax.self) else {
-                return false
-            }
-
-            let labels = initializer.signature.parameterClause.parameters.map {
-                $0.firstName.text
-            }
-            guard labels.count == 2, labels[0] == "from" else {
-                return false
-            }
-            return labels[1] == "context" || labels[1] == "with"
-        }
+        let hasInitializer = structDecl.hasDecodableInitializer
+        let typeAliasesProperties = isNested(structDecl, in: context)
 
         let accessLevel = accessLevel(of: structDecl)
         var members: [String] = []
@@ -52,6 +76,7 @@ struct DecodableMacro: ExtensionMacro {
                 initializerSource(
                     accessLevel: accessLevel,
                     properties: properties,
+                    typeAliasesProperties: typeAliasesProperties,
                     in: context,
                 )
             )
@@ -97,12 +122,28 @@ private struct StoredProperty {
     /// Whether the declared type is syntactically optional. `nil` when the
     /// type was inferred from a default value.
     let isOptional: Bool?
+
+    /// Name of the alias the macro declares inside the structure for `type`.
+    var typeAliasName: String { "_$\(name)Type" }
+
+    /// The type name to use in the generated extension.
+    ///
+    /// For nested structures the extension cannot resolve the original
+    /// lexical scope, so property types are referenced through the aliases
+    /// declared by the member expansion.
+    func reference(typeAliasesProperties: Bool) -> String {
+        guard typeAliasesProperties, isOptional != nil else {
+            return type
+        }
+        return typeAliasName
+    }
 }
 
 private extension DecodableMacro {
     static func storedProperties(
         of declaration: StructDeclSyntax,
         in context: some MacroExpansionContext,
+        diagnose: Bool = true,
     ) -> [StoredProperty] {
         var properties: [StoredProperty] = []
 
@@ -115,12 +156,14 @@ private extension DecodableMacro {
 
             for binding in variable.bindings {
                 guard let identifier = binding.pattern.as(IdentifierPatternSyntax.self) else {
-                    context.diagnose(
-                        Diagnostic(
-                            node: Syntax(binding.pattern),
-                            message: DecodableMacroDiagnostic.unsupportedPropertyPattern,
+                    if diagnose {
+                        context.diagnose(
+                            Diagnostic(
+                                node: Syntax(binding.pattern),
+                                message: DecodableMacroDiagnostic.unsupportedPropertyPattern,
+                            )
                         )
-                    )
+                    }
                     continue
                 }
 
@@ -135,15 +178,17 @@ private extension DecodableMacro {
 
                 if let type = binding.typeAnnotation?.type {
                     if let nonDecodableType = type.firstNonDecodableType {
-                        context.diagnose(
-                            Diagnostic(
-                                node: Syntax(nonDecodableType),
-                                message: DecodableMacroDiagnostic.nonDecodableProperty(
-                                    name: identifier.identifier.text,
-                                    type: nonDecodableType.trimmedDescription,
-                                ),
+                        if diagnose {
+                            context.diagnose(
+                                Diagnostic(
+                                    node: Syntax(nonDecodableType),
+                                    message: DecodableMacroDiagnostic.nonDecodableProperty(
+                                        name: identifier.identifier.text,
+                                        type: nonDecodableType.trimmedDescription,
+                                    ),
+                                )
                             )
-                        )
+                        }
                         continue
                     }
 
@@ -152,14 +197,16 @@ private extension DecodableMacro {
                     isOptional = type.isOptionalType
                 } else {
                     guard let initializer = binding.initializer else {
-                        context.diagnose(
-                            Diagnostic(
-                                node: Syntax(binding.pattern),
-                                message: DecodableMacroDiagnostic.missingPropertyType(
-                                    identifier.identifier.text
-                                ),
+                        if diagnose {
+                            context.diagnose(
+                                Diagnostic(
+                                    node: Syntax(binding.pattern),
+                                    message: DecodableMacroDiagnostic.missingPropertyType(
+                                        identifier.identifier.text
+                                    ),
+                                )
                             )
-                        )
+                        }
                         continue
                     }
 
@@ -186,6 +233,7 @@ private extension DecodableMacro {
     static func initializerSource(
         accessLevel: String,
         properties: [StoredProperty],
+        typeAliasesProperties: Bool,
         in context: some MacroExpansionContext,
     ) -> String {
         var lines: [String] = [
@@ -225,7 +273,7 @@ private extension DecodableMacro {
         let decodeHelperName = "\(storageName)Helpers"
         for property in properties {
             lines.append(
-                "        case .\(property.name): _storage.\(property.storageName) = try Self.\(decodeHelperName).decode(&decoder, \(property.type).self, context: &context)"
+                "        case .\(property.name): _storage.\(property.storageName) = try Self.\(decodeHelperName).decode(&decoder, \(property.reference(typeAliasesProperties: typeAliasesProperties)).self, context: &context)"
             )
         }
         lines.append(contentsOf: [
@@ -262,7 +310,7 @@ private extension DecodableMacro {
                 lines.append(contentsOf: [
                     "    if let \(property.storageName) = _storage.\(property.storageName) {",
                     "        self.\(property.name) = \(property.storageName)",
-                    "    } else if let \(property.storageName) = (Swift.Optional<Any>.none as Any) as? \(property.type) {",
+                    "    } else if let \(property.storageName) = (Swift.Optional<Any>.none as Any) as? \(property.reference(typeAliasesProperties: typeAliasesProperties)) {",
                     "        self.\(property.name) = \(property.storageName)",
                     "    } else {",
                     "        throw FormaDecoder::DecodingError.dataCorrupted(",
@@ -298,7 +346,9 @@ private extension DecodableMacro {
         lines.append("")
         lines.append("private struct \(storageName) {")
         for property in properties {
-            lines.append("    var \(property.storageName): \(property.type)?")
+            lines.append(
+                "    var \(property.storageName): \(property.reference(typeAliasesProperties: typeAliasesProperties))?"
+            )
         }
         lines.append("}")
 
@@ -364,6 +414,67 @@ private extension StructDeclSyntax {
     var inheritedTypeNames: [String] {
         inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
     }
+
+    /// A manual conformance already provides everything the macro would add.
+    var hasManualDecodableConformance: Bool {
+        inheritedTypeNames.contains(where: isDecodableTypeName)
+    }
+
+    /// Whether the structure already declares an initializer the macro would
+    /// generate.
+    var hasDecodableInitializer: Bool {
+        memberBlock.members.contains { member in
+            guard let initializer = member.decl.as(InitializerDeclSyntax.self) else {
+                return false
+            }
+
+            let labels = initializer.signature.parameterClause.parameters.map {
+                $0.firstName.text
+            }
+            guard labels.count == 2, labels[0] == "from" else {
+                return false
+            }
+            return labels[1] == "context" || labels[1] == "with"
+        }
+    }
+}
+
+/// Whether the declaration is nested inside another type or extension.
+///
+/// Extensions generated for nested types don't inherit the enclosing type's
+/// lexical scope, so the macro has to take extra care of name resolution.
+private func isNested(
+    _ declaration: StructDeclSyntax,
+    in context: some MacroExpansionContext,
+) -> Bool {
+    let enclosingNames = context.lexicalContext.compactMap(enclosingTypeName(of:))
+    // The context may or may not include the declaration being expanded, so
+    // any enclosing name other than the declaration's own means nesting, and
+    // more than one entry means at least one enclosing declaration.
+    return enclosingNames.count >= 2
+        || enclosingNames.contains { $0 != declaration.name.text }
+}
+
+private func enclosingTypeName(of syntax: Syntax) -> String? {
+    if let extensionDecl = syntax.as(ExtensionDeclSyntax.self) {
+        return extensionDecl.extendedType.trimmedDescription
+    }
+    if let structDecl = syntax.as(StructDeclSyntax.self) {
+        return structDecl.name.text
+    }
+    if let enumDecl = syntax.as(EnumDeclSyntax.self) {
+        return enumDecl.name.text
+    }
+    if let classDecl = syntax.as(ClassDeclSyntax.self) {
+        return classDecl.name.text
+    }
+    if let actorDecl = syntax.as(ActorDeclSyntax.self) {
+        return actorDecl.name.text
+    }
+    if let protocolDecl = syntax.as(ProtocolDeclSyntax.self) {
+        return protocolDecl.name.text
+    }
+    return nil
 }
 
 private extension TypeSyntax {
