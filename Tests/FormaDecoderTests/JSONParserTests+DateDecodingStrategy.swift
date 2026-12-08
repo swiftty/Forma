@@ -1,234 +1,236 @@
-import struct Foundation.Calendar
-import struct Foundation.Date
-import class Foundation.DateFormatter
-import struct Foundation.Locale
-import struct Foundation.TimeZone
-import Testing
-@testable import FormaDecoder
+#if SupportJSON
+    import struct Foundation.Calendar
+    import struct Foundation.Date
+    import class Foundation.DateFormatter
+    import struct Foundation.Locale
+    import struct Foundation.TimeZone
+    import Testing
+    @testable import FormaDecoder
 
-private enum DateKey: String, CodingKey {
-    case date
-    case value
-}
-
-private struct DateAndValue: Decodable, Equatable {
-    var date: Date
-    var value: Int
-
-    init(date: Date, value: Int) {
-        self.date = date
-        self.value = value
+    private enum DateKey: String, CodingKey {
+        case date
+        case value
     }
 
-    init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.decode(keyedBy: DateKey.self) { container throws(DecodingError) in
-            try container.decode(
-                to: DateAndValue.init,
-                (
-                    (.date, .decode(Date.self)),
-                    (.value, .decode(Int.self)),
-                ),
-            )
+    private struct DateAndValue: Decodable, Equatable {
+        var date: Date
+        var value: Int
+
+        init(date: Date, value: Int) {
+            self.date = date
+            self.value = value
+        }
+
+        init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+            self = try decoder.decode(keyedBy: DateKey.self) { container throws(DecodingError) in
+                try container.decode(
+                    to: DateAndValue.init,
+                    (
+                        (.date, .decode(Date.self)),
+                        (.value, .decode(Int.self)),
+                    ),
+                )
+            }
         }
     }
-}
 
-private func decodeDate(
-    _ input: String,
-    options: JSONDecoder.Options,
-) throws(DecodingError) -> Date {
-    try withUnsafePointer(to: options) { options throws(DecodingError) in
-        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-        return try parser.decode(Date.self)
-    }
-}
-
-private func decodeDateAndValue(
-    _ input: String,
-    options: JSONDecoder.Options,
-) throws(DecodingError) -> DateAndValue {
-    try withUnsafePointer(to: options) { options throws(DecodingError) in
-        var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-        return try parser.decode(DateAndValue.self)
-    }
-}
-
-private func verifyDataCorrupted(
-    sourceLocation: SourceLocation = #_sourceLocation,
-    _ decode: () throws(DecodingError) -> Void,
-) {
-    do {
-        try decode()
-        Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
-    } catch {
-        guard case .dataCorrupted = error.kind else {
-            Issue.record(
-                "Expected a data corruption error, received \(error.kind)",
-                sourceLocation: sourceLocation,
-            )
-            return
+    private func decodeDate(
+        _ input: String,
+        options: JSONDecoder.Options,
+    ) throws(DecodingError) -> Date {
+        try withUnsafePointer(to: options) { options throws(DecodingError) in
+            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+            return try parser.decode(Date.self)
         }
     }
-}
 
-// MARK: - deferredToDate
+    private func decodeDateAndValue(
+        _ input: String,
+        options: JSONDecoder.Options,
+    ) throws(DecodingError) -> DateAndValue {
+        try withUnsafePointer(to: options) { options throws(DecodingError) in
+            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
+            return try parser.decode(DateAndValue.self)
+        }
+    }
 
-@Test
-private func `deferredToDate decodes a reference date timestamp`() throws {
-    let date = try decodeDate("0", options: .init(dateDecodingStrategy: .deferredToDate))
+    private func verifyDataCorrupted(
+        sourceLocation: SourceLocation = #_sourceLocation,
+        _ decode: () throws(DecodingError) -> Void,
+    ) {
+        do {
+            try decode()
+            Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
+        } catch {
+            guard case .dataCorrupted = error.kind else {
+                Issue.record(
+                    "Expected a data corruption error, received \(error.kind)",
+                    sourceLocation: sourceLocation,
+                )
+                return
+            }
+        }
+    }
 
-    #expect(date == Date(timeIntervalSinceReferenceDate: 0))
-}
+    // MARK: - deferredToDate
 
-@Test
-private func `deferredToDate is the default strategy`() throws {
-    let date = try decodeDate("1000", options: .init())
+    @Test
+    private func `deferredToDate decodes a reference date timestamp`() throws {
+        let date = try decodeDate("0", options: .init(dateDecodingStrategy: .deferredToDate))
 
-    #expect(date == Date(timeIntervalSinceReferenceDate: 1000))
-}
+        #expect(date == Date(timeIntervalSinceReferenceDate: 0))
+    }
 
-// MARK: - secondsSince1970
+    @Test
+    private func `deferredToDate is the default strategy`() throws {
+        let date = try decodeDate("1000", options: .init())
 
-@Test
-private func `secondsSince1970 decodes a UNIX timestamp`() throws {
-    let date = try decodeDate(
-        "1704164645",
-        options: .init(dateDecodingStrategy: .secondsSince1970),
-    )
+        #expect(date == Date(timeIntervalSinceReferenceDate: 1000))
+    }
 
-    #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
-}
+    // MARK: - secondsSince1970
 
-// MARK: - millisecondsSince1970
+    @Test
+    private func `secondsSince1970 decodes a UNIX timestamp`() throws {
+        let date = try decodeDate(
+            "1704164645",
+            options: .init(dateDecodingStrategy: .secondsSince1970),
+        )
 
-@Test
-private func `millisecondsSince1970 decodes a UNIX millisecond timestamp`() throws {
-    let date = try decodeDate(
-        "1704164645123",
-        options: .init(dateDecodingStrategy: .millisecondsSince1970),
-    )
+        #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
+    }
 
-    #expect(abs(date.timeIntervalSince1970 - 1_704_164_645.123) < 0.001)
-}
+    // MARK: - millisecondsSince1970
 
-// MARK: - iso8601
+    @Test
+    private func `millisecondsSince1970 decodes a UNIX millisecond timestamp`() throws {
+        let date = try decodeDate(
+            "1704164645123",
+            options: .init(dateDecodingStrategy: .millisecondsSince1970),
+        )
 
-@Test
-private func `iso8601 decodes an internet date time string`() throws {
-    let date = try decodeDate(
-        #""2024-01-02T03:04:05Z""#,
-        options: .init(dateDecodingStrategy: .iso8601),
-    )
+        #expect(abs(date.timeIntervalSince1970 - 1_704_164_645.123) < 0.001)
+    }
 
-    #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
-}
+    // MARK: - iso8601
 
-@Test
-private func `iso8601 decodes fractional seconds`() throws {
-    let date = try decodeDate(
-        #""2024-01-02T03:04:05.123Z""#,
-        options: .init(dateDecodingStrategy: .iso8601),
-    )
-
-    #expect(abs(date.timeIntervalSince1970 - 1_704_164_645.123) < 0.001)
-}
-
-@Test
-private func `iso8601 rejects an invalid string`() {
-    verifyDataCorrupted { () throws(DecodingError) -> Void in
-        _ = try decodeDate(
-            #""not a date""#,
+    @Test
+    private func `iso8601 decodes an internet date time string`() throws {
+        let date = try decodeDate(
+            #""2024-01-02T03:04:05Z""#,
             options: .init(dateDecodingStrategy: .iso8601),
         )
-    }
-}
 
-@Test
-private func `iso8601 rejects a non-string value`() {
-    do {
-        _ = try decodeDate("123", options: .init(dateDecodingStrategy: .iso8601))
-        Issue.record("Expected a type mismatch error")
-    } catch {
-        guard case .typeMismatch(let expected, _) = error.kind else {
-            Issue.record("Expected a type mismatch error, received \(error.kind)")
-            return
+        #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
+    }
+
+    @Test
+    private func `iso8601 decodes fractional seconds`() throws {
+        let date = try decodeDate(
+            #""2024-01-02T03:04:05.123Z""#,
+            options: .init(dateDecodingStrategy: .iso8601),
+        )
+
+        #expect(abs(date.timeIntervalSince1970 - 1_704_164_645.123) < 0.001)
+    }
+
+    @Test
+    private func `iso8601 rejects an invalid string`() {
+        verifyDataCorrupted { () throws(DecodingError) -> Void in
+            _ = try decodeDate(
+                #""not a date""#,
+                options: .init(dateDecodingStrategy: .iso8601),
+            )
         }
-        #expect(expected == "string")
     }
-}
 
-// MARK: - formatted
+    @Test
+    private func `iso8601 rejects a non-string value`() {
+        do {
+            _ = try decodeDate("123", options: .init(dateDecodingStrategy: .iso8601))
+            Issue.record("Expected a type mismatch error")
+        } catch {
+            guard case .typeMismatch(let expected, _) = error.kind else {
+                Issue.record("Expected a type mismatch error, received \(error.kind)")
+                return
+            }
+            #expect(expected == "string")
+        }
+    }
 
-@Test
-private func `formatted decodes a string with the given formatter`() throws {
-    let formatter = DateFormatter()
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
-    formatter.dateFormat = "yyyy-MM-dd"
+    // MARK: - formatted
 
-    let date = try decodeDate(
-        #""2024-01-02""#,
-        options: .init(dateDecodingStrategy: .formatted(formatter)),
-    )
+    @Test
+    private func `formatted decodes a string with the given formatter`() throws {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
 
-    #expect(date == Date(timeIntervalSince1970: 1_704_153_600))
-}
-
-@Test
-private func `formatted rejects a string that does not match the formatter`() {
-    let formatter = DateFormatter()
-    formatter.calendar = Calendar(identifier: .gregorian)
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
-    formatter.dateFormat = "yyyy-MM-dd"
-
-    verifyDataCorrupted { () throws(DecodingError) -> Void in
-        _ = try decodeDate(
-            #""01/02/2024""#,
+        let date = try decodeDate(
+            #""2024-01-02""#,
             options: .init(dateDecodingStrategy: .formatted(formatter)),
         )
+
+        #expect(date == Date(timeIntervalSince1970: 1_704_153_600))
     }
-}
 
-// MARK: - custom
+    @Test
+    private func `formatted rejects a string that does not match the formatter`() {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
 
-@Test
-private func `custom decodes a date with the given closure`() throws {
-    let options = JSONDecoder.Options(
-        dateDecodingStrategy: .custom { decoder throws(DecodingError) in
-            let string = try decoder.decode(String.self)
-            guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
-                throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
-            }
-            return date
-        })
+        verifyDataCorrupted { () throws(DecodingError) -> Void in
+            _ = try decodeDate(
+                #""01/02/2024""#,
+                options: .init(dateDecodingStrategy: .formatted(formatter)),
+            )
+        }
+    }
 
-    let date = try decodeDate(#""2024-01-02T03:04:05Z""#, options: options)
+    // MARK: - custom
 
-    #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
-}
+    @Test
+    private func `custom decodes a date with the given closure`() throws {
+        let options = JSONDecoder.Options(
+            dateDecodingStrategy: .custom { decoder throws(DecodingError) in
+                let string = try decoder.decode(String.self)
+                guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
+                    throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
+                }
+                return date
+            })
 
-@Test
-private func `custom advances the decoder`() throws {
-    let options = JSONDecoder.Options(
-        dateDecodingStrategy: .custom { decoder throws(DecodingError) in
-            let string = try decoder.decode(String.self)
-            guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
-                throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
-            }
-            return date
-        })
+        let date = try decodeDate(#""2024-01-02T03:04:05Z""#, options: options)
 
-    let result = try decodeDateAndValue(
-        #"{"date": "2024-01-02T03:04:05Z", "value": 7}"#,
-        options: options,
-    )
+        #expect(date == Date(timeIntervalSince1970: 1_704_164_645))
+    }
 
-    #expect(
-        result
-            == DateAndValue(
-                date: Date(timeIntervalSince1970: 1_704_164_645),
-                value: 7,
-            ))
-}
+    @Test
+    private func `custom advances the decoder`() throws {
+        let options = JSONDecoder.Options(
+            dateDecodingStrategy: .custom { decoder throws(DecodingError) in
+                let string = try decoder.decode(String.self)
+                guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
+                    throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
+                }
+                return date
+            })
+
+        let result = try decodeDateAndValue(
+            #"{"date": "2024-01-02T03:04:05Z", "value": 7}"#,
+            options: options,
+        )
+
+        #expect(
+            result
+                == DateAndValue(
+                    date: Date(timeIntervalSince1970: 1_704_164_645),
+                    value: 7,
+                ))
+    }
+#endif

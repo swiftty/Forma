@@ -167,7 +167,8 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Foundation nestedRecords escapedKeys", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Foundation::JSONDecoder().decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
+            let result = try! Foundation::JSONDecoder()
+                .decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
             blackHole(result)
         }
     }

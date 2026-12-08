@@ -1,13 +1,15 @@
-enum JSON {
-    case string(String)
-    case number(Number)
-    case bool(Bool)
-    case null
+#if SupportJSON
+    enum JSON {
+        case string(String)
+        case number(Number)
+        case bool(Bool)
+        case null
 
-    case object([KeyValuePairs<String, JSON>])
-    case array([JSON])
+        case object([KeyValuePairs<String, JSON>])
+        case array([JSON])
 
-    struct Number {
-        let rawValue: String
+        struct Number {
+            let rawValue: String
+        }
     }
-}
+#endif

@@ -20,3 +20,11 @@ jobs:
         run: swift build -v
       - name: Run tests
         run: swift test -v
+
+  test-without-default-traits:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: $/.github/actions/setup
+      - name: Run tests without default traits
+        run: swift test --disable-default-traits -v

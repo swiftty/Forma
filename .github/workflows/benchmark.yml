@@ -25,20 +25,22 @@ jobs:
       - uses: $/.github/actions/fixtures
       - name: Update PR baseline
         run: |
-          swift package --allow-writing-to-directory .benchmarkBaselines/ \
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
             benchmark baseline update pull_request --no-progress --quiet
       - name: Update main baseline
         run: |
           git checkout main
 
-          swift package --allow-writing-to-directory .benchmarkBaselines/ \
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
             benchmark baseline update main --no-progress --quiet
       - name: Compare benchmarks
         id: compare
         run: |
           git checkout -
 
-          swift package benchmark baseline compare main pull_request \
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
             --format markdown \
             --no-progress \
             --quiet > benchmark-compare.md
@@ -56,7 +58,7 @@ jobs:
         run: |
           set +e
 
-          swift package benchmark baseline check main pull_request \
+          swift package --package-path Benchmarks benchmark baseline check main pull_request \
             --format markdown > benchmark-check.md
 
           cat benchmark-check.md >> "$GITHUB_STEP_SUMMARY"
