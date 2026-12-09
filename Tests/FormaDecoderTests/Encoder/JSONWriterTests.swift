@@ -64,4 +64,35 @@ struct JSONWriterTests {
         }
         #expect(writer.finish() == Data(bytes))
     }
+
+    @Test
+    func `test writeNull, writes the null literal`() {
+        var writer = JSONWriter()
+        writer.writeNull()
+        #expect(writer.string == "null")
+    }
+
+    @Test
+    func `test writeNull, appends to the existing output`() {
+        var writer = JSONWriter()
+        writer.writeInteger(12 as Int8)
+        writer.writeNull()
+        writer.writeFloatingPoint(0.5 as Double)
+        #expect(writer.string == "12null0.5")
+    }
+
+    @Test(arguments: [1, 2, 3, 7])
+    private func `test writeNull, grows the buffer`(capacity: Int) {
+        var writer = JSONWriter(capacity: capacity)
+        writer.writeNull()
+        #expect(writer.string == "null")
+    }
+
+    @Test
+    func `test finish, hands the written null bytes to Data`() {
+        var writer = JSONWriter()
+        writer.writeNull()
+        let data = writer.finish()
+        #expect(data == Data("null".utf8))
+    }
 }
