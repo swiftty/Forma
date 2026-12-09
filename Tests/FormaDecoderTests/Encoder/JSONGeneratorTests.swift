@@ -6,7 +6,10 @@
     private struct Scalar: Encodable {
         let value: Int
 
-        func encode(to encoder: inout some Encoder & ~Copyable & ~Escapable) throws(EncodingError) {
+        func encode(
+            to encoder: inout some Encoder & ~Copyable & ~Escapable,
+            with context: inout Void,
+        ) throws(EncodingError) {
             try encoder.encode(value)
         }
     }
@@ -15,10 +18,34 @@
         let number: Int8
         let text: String
 
-        func encode(to encoder: inout some Encoder & ~Copyable & ~Escapable) throws(EncodingError) {
+        func encode(
+            to encoder: inout some Encoder & ~Copyable & ~Escapable,
+            with context: inout Void,
+        ) throws(EncodingError) {
             try encoder.encode(number)
             try encoder.encode(text)
         }
+    }
+
+    private final class PathRecorder {
+        var paths: [CodingPath] = []
+    }
+
+    private struct PathProbe: Encodable {
+        let recorder: PathRecorder
+
+        func encode(
+            to encoder: inout some Encoder & ~Copyable & ~Escapable,
+            with context: inout Void,
+        ) throws(EncodingError) {
+            recorder.paths.append(encoder.codingPath)
+            try encoder.encode(0)
+        }
+    }
+
+    private enum Mode: Int8, Encodable {
+        case off = 0
+        case on = 1
     }
 
     private func encoded(_ body: (inout JSONGenerator) throws(EncodingError) -> Void) throws -> String {
@@ -91,10 +118,110 @@
 
         @Test
         func `test encode encodable, forwards to the value`() throws {
-            #expect(try encoded { generator throws(EncodingError) in try generator.encode(Scalar(value: 42)) } == "42")
+            var context: Void = ()
             #expect(
-                try encoded { generator throws(EncodingError) in try generator.encode(Pair(number: -1, text: "x")) }
-                    == "-1\"x\""
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(Scalar(value: 42), with: &context)
+                } == "42"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(Pair(number: -1, text: "x"), with: &context)
+                } == "-1\"x\""
+            )
+        }
+
+        @Test
+        func `test encode array`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([Scalar(value: 1), Scalar(value: 2)], with: &context)
+                } == "[1,2]"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([1, 2, 3] as [Int8], with: &context)
+                } == "[1,2,3]"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(["a\n", "b"] as [String], with: &context)
+                } == "[\"a\\n\",\"b\"]"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([] as [Scalar], with: &context)
+                } == "[]"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(
+                        [[Scalar(value: 1), Scalar(value: 2)], [Scalar(value: 3)]],
+                        with: &context,
+                    )
+                } == "[[1,2],[3]]"
+            )
+        }
+
+        @Test
+        func `test encode optional`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(nil as Int8?, with: &context)
+                } == "null"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(1 as Int8?, with: &context)
+                } == "1"
+            )
+        }
+
+        @Test
+        func `test encode raw representable`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(Mode.on, with: &context)
+                } == "1"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(Mode.off, with: &context)
+                } == "0"
+            )
+        }
+
+        @Test
+        func `test encode inline array`() throws {
+            var context: Void = ()
+            let value: InlineArray<3, Scalar> = [
+                Scalar(value: 1), Scalar(value: 2), Scalar(value: 3),
+            ]
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(value, with: &context)
+                } == "[1,2,3]"
+            )
+        }
+
+        @Test
+        func `test encode array, updates the coding path`() throws {
+            let recorder = PathRecorder()
+            var context: Void = ()
+            _ = try encoded { generator throws(EncodingError) in
+                try generator.encode(
+                    [PathProbe(recorder: recorder), PathProbe(recorder: recorder)],
+                    with: &context,
+                )
+            }
+            #expect(
+                recorder.paths == [
+                    CodingPath(components: [.index(0)]),
+                    CodingPath(components: [.index(1)]),
+                ]
             )
         }
 

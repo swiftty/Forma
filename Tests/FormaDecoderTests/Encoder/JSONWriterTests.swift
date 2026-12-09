@@ -68,6 +68,17 @@ struct JSONWriterTests {
     }
 
     @Test
+    func `test writeArray, writes brackets and commas`() {
+        var writer = JSONWriter()
+        writer.writeArrayBeginning()
+        writer.writeInteger(1 as Int8)
+        writer.writeComma()
+        writer.writeInteger(2 as Int8)
+        writer.writeArrayEnd()
+        #expect(writer.string == "[1,2]")
+    }
+
+    @Test
     func `test finish, hands the written bool bytes to Data`() {
         var writer = JSONWriter()
         writer.writeBool(true)

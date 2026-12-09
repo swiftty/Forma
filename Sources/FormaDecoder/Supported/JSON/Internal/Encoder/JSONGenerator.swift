@@ -44,6 +44,44 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        mutating func encode<Element>(
+            _ value: [Element],
+            with context: inout Element.EncodingContext,
+        ) throws(EncodingError)
+        where Element: Encodable {
+            writer.writeArrayBeginning()
+            for index in value.indices {
+                if index != value.startIndex {
+                    writer.writeComma()
+                }
+                codingPath.append(.index(index))
+                defer { codingPath.removeLast() }
+                try encode(value[index], with: &context)
+            }
+            writer.writeArrayEnd()
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func encode<let size: Int, Element>(
+            _ value: InlineArray<size, Element>,
+            with context: inout Element.EncodingContext,
+        ) throws(EncodingError)
+        where Element: Encodable {
+            writer.writeArrayBeginning()
+            for index in 0..<size {
+                if index > 0 {
+                    writer.writeComma()
+                }
+                codingPath.append(.index(index))
+                defer { codingPath.removeLast() }
+                try encode(value[index], with: &context)
+            }
+            writer.writeArrayEnd()
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
         mutating func encode(_ value: Bool) throws(EncodingError) {
             writer.writeBool(value)
         }
