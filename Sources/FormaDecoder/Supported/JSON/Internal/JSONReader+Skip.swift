@@ -57,13 +57,11 @@
                 // Fast-forward over ordinary ASCII bytes; the scalar path only
                 // handles the closing quote, escapes and non-ASCII.
                 if let quoteByte {
-                    while let byte = source[cursor],
-                        byte.isASCIIRange,
-                        byte != quoteByte,
-                        byte != ._backSlash
-                    {
-                        cursor.increment()
-                    }
+                    cursor = source.scanStringContent(
+                        from: cursor,
+                        quote: quoteByte,
+                        stoppingAtLineBreaks: false,
+                    )
                 }
 
                 guard let ch = source[scalar: cursor] else {

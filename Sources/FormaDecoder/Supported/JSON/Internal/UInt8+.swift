@@ -63,5 +63,17 @@
         var isASCIIRange: Bool {
             self < 0x80
         }
+
+        /// Whether the byte is JSON whitespace that occupies a single byte.
+        @inlinable
+        @inline(always)
+        var isJSONWhitespace: Bool {
+            switch self {
+            case ._sp, ._tab, ._newline, ._return, ._verticalTab, ._formFeed:
+                return true
+            default:
+                return false
+            }
+        }
     }
 #endif
