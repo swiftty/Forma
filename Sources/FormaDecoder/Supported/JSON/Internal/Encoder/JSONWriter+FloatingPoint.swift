@@ -9,16 +9,16 @@
         /// accepts.
         @inlinable
         mutating func writeFloatingPoint<T: BinaryFloatingPoint>(_ value: T) {
-            var string: String
             if value.isNaN {
-                string = "NaN"
+                let string: StaticString = "NaN"
+                writeLiteral(string)
             } else if value.isInfinite {
-                string = value.sign == .minus ? "-Infinity" : "Infinity"
+                let string: StaticString = value.sign == .minus ? "-Infinity" : "Infinity"
+                writeLiteral(string)
             } else {
-                string = String(describing: value)
+                let string = String(describing: value)
+                buffer.append(bytes: string.utf8.span.bytes)
             }
-
-            append(bytes: string.utf8.span.bytes)
         }
     }
 #endif
