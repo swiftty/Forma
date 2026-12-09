@@ -38,6 +38,20 @@ public protocol Encoder: ~Copyable, ~Escapable {
     where Element: Encodable
 
     @_lifetime(self: copy self)
+    mutating func encode<Key, Value>(
+        _ value: [Key: Value],
+        with context: inout Value.EncodingContext,
+    ) throws(EncodingError)
+    where Key: CodingKeyRepresentable, Value: Encodable
+
+    @_lifetime(self: copy self)
+    mutating func encode<Key, Value>(
+        _ value: KeyValuePairs<Key, Value>,
+        with context: inout Value.EncodingContext,
+    ) throws(EncodingError)
+    where Key: CodingKeyRepresentable, Value: Encodable
+
+    @_lifetime(self: copy self)
     mutating func encode(_ value: Bool) throws(EncodingError)
 
     @_lifetime(self: copy self)
@@ -306,6 +320,30 @@ extension Array: Encodable where Element: Encodable {
 
 extension InlineArray: Encodable where Element: Encodable {
     public typealias EncodingContext = Element.EncodingContext
+
+    public func encode(
+        to encoder: inout some Encoder & ~Copyable & ~Escapable,
+        with context: inout EncodingContext,
+    ) throws(EncodingError) {
+        try encoder.encode(self, with: &context)
+    }
+}
+
+// MARK: dictionary
+
+extension Dictionary: Encodable where Key: CodingKeyRepresentable, Value: Encodable {
+    public typealias EncodingContext = Value.EncodingContext
+
+    public func encode(
+        to encoder: inout some Encoder & ~Copyable & ~Escapable,
+        with context: inout EncodingContext,
+    ) throws(EncodingError) {
+        try encoder.encode(self, with: &context)
+    }
+}
+
+extension KeyValuePairs: Encodable where Key: CodingKeyRepresentable, Value: Encodable {
+    public typealias EncodingContext = Value.EncodingContext
 
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,

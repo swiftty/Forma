@@ -82,6 +82,60 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        mutating func encode<Key, Value>(
+            _ value: [Key: Value],
+            with context: inout Value.EncodingContext,
+        ) throws(EncodingError)
+        where Key: CodingKeyRepresentable, Value: Encodable {
+            writer.writeObjectBeginning()
+            var isInitial = true
+            for (key, element) in value {
+                if isInitial {
+                    isInitial = false
+                } else {
+                    writer.writeComma()
+                }
+
+                let codingKey = key.codingKey
+                writer.writeString(codingKey.stringValue)
+                writer.writeColon()
+
+                codingPath.append(.init(key: codingKey))
+                defer { codingPath.removeLast() }
+                try encode(element, with: &context)
+            }
+            writer.writeObjectEnd()
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func encode<Key, Value>(
+            _ value: KeyValuePairs<Key, Value>,
+            with context: inout Value.EncodingContext,
+        ) throws(EncodingError)
+        where Key: CodingKeyRepresentable, Value: Encodable {
+            writer.writeObjectBeginning()
+            var isInitial = true
+            for (key, element) in value {
+                if isInitial {
+                    isInitial = false
+                } else {
+                    writer.writeComma()
+                }
+
+                let codingKey = key.codingKey
+                writer.writeString(codingKey.stringValue)
+                writer.writeColon()
+
+                codingPath.append(.init(key: codingKey))
+                defer { codingPath.removeLast() }
+                try encode(element, with: &context)
+            }
+            writer.writeObjectEnd()
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
         mutating func encode(_ value: Bool) throws(EncodingError) {
             writer.writeBool(value)
         }

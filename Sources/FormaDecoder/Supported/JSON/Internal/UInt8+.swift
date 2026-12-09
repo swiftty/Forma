@@ -43,6 +43,7 @@
         @usableFromInline static let _colon = UInt8(ascii: ":")
         @usableFromInline static let _leftBracket = UInt8(ascii: "[")
         @usableFromInline static let _rightBracket = UInt8(ascii: "]")
+        @usableFromInline static let _leftBrace = UInt8(ascii: "{")
         @usableFromInline static let _rightBrace = UInt8(ascii: "}")
 
         @usableFromInline

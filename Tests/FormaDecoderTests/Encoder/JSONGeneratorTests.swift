@@ -208,6 +208,57 @@
         }
 
         @Test
+        func `test encode dictionary`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(["a": 1] as [String: Int8], with: &context)
+                } == "{\"a\":1}"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([:] as [String: Int8], with: &context)
+                } == "{}"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([1: "x"] as [Int: String], with: &context)
+                } == "{\"1\":\"x\"}"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([["a": 1] as [String: Int8]], with: &context)
+                } == "[{\"a\":1}]"
+            )
+        }
+
+        @Test
+        func `test encode key value pairs`() throws {
+            var context: Void = ()
+            let pairs: KeyValuePairs<String, Int8> = ["b": 2, "a": 1]
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(pairs, with: &context)
+                } == "{\"b\":2,\"a\":1}"
+            )
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode([:] as KeyValuePairs<String, Int8>, with: &context)
+                } == "{}"
+            )
+        }
+
+        @Test
+        func `test encode dictionary, updates the coding path`() throws {
+            let recorder = PathRecorder()
+            var context: Void = ()
+            _ = try encoded { generator throws(EncodingError) in
+                try generator.encode(["a": PathProbe(recorder: recorder)], with: &context)
+            }
+            #expect(recorder.paths == [CodingPath(components: [.stringKey("a")])])
+        }
+
+        @Test
         func `test encode array, updates the coding path`() throws {
             let recorder = PathRecorder()
             var context: Void = ()
