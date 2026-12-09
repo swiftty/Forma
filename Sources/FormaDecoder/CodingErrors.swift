@@ -51,6 +51,10 @@ public struct ErrorLocation: Equatable, Hashable, Sendable {
     }
 }
 
+public struct EncodingError: Error, Sendable {
+
+}
+
 #if SupportJSON
     // MARK: - JSONError
     @usableFromInline
