@@ -3,10 +3,7 @@ import Testing
 import Foundation
 
 private func append(_ text: String, to writer: inout JSONWriter) {
-    var string = text
-    string.withUTF8 { utf8 in
-        writer.append(bytes: RawSpan(_unsafeBytes: UnsafeRawBufferPointer(utf8)))
-    }
+    writer.append(bytes: text.utf8.span.bytes)
 }
 
 @Suite
@@ -59,9 +56,7 @@ struct JSONWriterTests {
     func `test append bytes, copies arbitrary bytes`() {
         let bytes: [UInt8] = [0x00, 0x7F, 0xFF]
         var writer = JSONWriter()
-        bytes.withUnsafeBufferPointer { buffer in
-            writer.append(bytes: RawSpan(_unsafeBytes: UnsafeRawBufferPointer(buffer)))
-        }
+        writer.append(bytes: bytes.span.bytes)
         #expect(writer.finish() == Data(bytes))
     }
 
@@ -94,5 +89,44 @@ struct JSONWriterTests {
         writer.writeNull()
         let data = writer.finish()
         #expect(data == Data("null".utf8))
+    }
+
+    @Test(arguments: [true, false])
+    private func `test writeBool, writes the bool literal`(value: Bool) throws {
+        var writer = JSONWriter()
+        writer.writeBool(value)
+        let json = writer.string
+        #expect(json == (value ? "true" : "false"))
+
+        // Whatever the writer produced must parse back as the same value.
+        var reader = JSONReader(json)
+        let parsed = try reader.parseBool()
+        let isEOF = reader.source.isEOF(reader.cursor)
+        #expect(parsed == value)
+        #expect(isEOF)
+    }
+
+    @Test
+    func `test writeBool, appends to the existing output`() {
+        var writer = JSONWriter()
+        writer.writeBool(true)
+        writer.writeNull()
+        writer.writeBool(false)
+        #expect(writer.string == "truenullfalse")
+    }
+
+    @Test(arguments: [1, 2, 3, 4, 7])
+    private func `test writeBool, grows the buffer`(capacity: Int) {
+        var writer = JSONWriter(capacity: capacity)
+        writer.writeBool(false)
+        #expect(writer.string == "false")
+    }
+
+    @Test
+    func `test finish, hands the written bool bytes to Data`() {
+        var writer = JSONWriter()
+        writer.writeBool(true)
+        let data = writer.finish()
+        #expect(data == Data("true".utf8))
     }
 }
