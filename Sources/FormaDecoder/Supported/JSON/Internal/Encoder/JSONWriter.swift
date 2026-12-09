@@ -82,6 +82,23 @@
             count += 1
         }
 
+        /// Appends the bytes of `bytes` in order.
+        @inlinable
+        mutating func append(bytes: RawSpan) {
+            let byteCount = bytes.byteCount
+            guard byteCount > 0 else { return }
+
+            ensureCapacity(for: count + byteCount)
+
+            let destination = buffer.advanced(by: count)
+            bytes.withUnsafeBytes { source in
+                if let baseAddress = source.baseAddress {
+                    destination.copyMemory(from: baseAddress, byteCount: byteCount)
+                }
+            }
+            count += byteCount
+        }
+
         /// Makes room for at least `minimum` bytes, growing geometrically.
         @inlinable
         mutating func ensureCapacity(for minimum: Int) {

@@ -3,30 +3,32 @@
 
         /// Writes `value` as a decimal JSON number.
         ///
-        /// Digits are generated from the magnitude, so the most negative value
-        /// of each type (e.g. `Int8.min`) is written correctly too.
+        /// Digits are generated from the magnitude into a temporary buffer, so
+        /// the most negative value of each type (e.g. `Int8.min`) is written
+        /// correctly too, and the result is appended with a single copy.
         @inlinable
         mutating func writeInteger<T: FixedWidthInteger>(_ value: T) {
-            if value < 0 {
-                append(._minus)
-            }
+            // Enough for a sign and every decimal digit of `T`.
+            withUnsafeTemporaryAllocation(of: UInt8.self, capacity: T.bitWidth / 3 + 3) { digits in
+                var start = digits.count
 
-            var magnitude = value.magnitude
-            let start = count
-            repeat {
-                append(._0 + UInt8(truncatingIfNeeded: magnitude % 10))
-                magnitude /= 10
-            } while magnitude != 0
+                var magnitude = value.magnitude
+                repeat {
+                    start -= 1
+                    digits[start] = ._0 + UInt8(truncatingIfNeeded: magnitude % 10)
+                    magnitude /= 10
+                } while magnitude != 0
 
-            // Digits were produced least-significant first.
-            var low = start
-            var high = count - 1
-            while low < high {
-                let byte = self[low]
-                self[low] = self[high]
-                self[high] = byte
-                low += 1
-                high -= 1
+                if value < 0 {
+                    start -= 1
+                    digits[start] = ._minus
+                }
+
+                let bytes = UnsafeRawBufferPointer(
+                    start: digits.baseAddress! + start,
+                    count: digits.count - start,
+                )
+                append(bytes: RawSpan(_unsafeBytes: bytes))
             }
         }
     }
