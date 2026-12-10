@@ -34,7 +34,7 @@
 
         @Test(arguments: [true, false])
         private func `test writeBool, writes the bool literal`(value: Bool) throws {
-            let json = try withWriter { writer in
+            let json = withWriter { writer in
                 writer.writeBool(value)
                 return writer.string
             }

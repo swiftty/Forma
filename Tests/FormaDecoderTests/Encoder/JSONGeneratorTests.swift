@@ -71,8 +71,16 @@
         case second
     }
 
-    private func encoded(_ body: (inout JSONGenerator) throws(EncodingError) -> Void) throws -> String {
-        try withGenerator { generator in
+    private enum SnakeKeys: String, CodingKey {
+        case oneTwo
+        case threeFour
+    }
+
+    private func encoded(
+        options: FormaDecoder.JSONEncoder.Options = .init(),
+        _ body: (inout JSONGenerator) throws(EncodingError) -> Void,
+    ) throws -> String {
+        try withGenerator(options: options) { generator in
             try body(&generator)
             return generator.string
         }
@@ -133,10 +141,104 @@
         }
 
         @Test
+        func `test encode date, uses the configured strategy`() throws {
+            let date = Date(timeIntervalSince1970: 1.5)
+
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .deferredToDate)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "-978307198.5"
+            )
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .secondsSince1970)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "1.5"
+            )
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .millisecondsSince1970)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "1500.0"
+            )
+        }
+
+        @Test
+        func `test encode date, writes iso8601`() throws {
+            let date = Date(timeIntervalSinceReferenceDate: 123.5)
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .iso8601)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "\"2001-01-01T00:02:03.500Z\""
+            )
+        }
+
+        @Test
+        func `test encode date, writes with the formatter`() throws {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+
+            let date = Date(timeIntervalSinceReferenceDate: 123.5)
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .formatted(formatter))) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "\"2001-01-01 00:02:03\""
+            )
+        }
+
+        @Test
+        func `test encode date, calls the custom encoder`() throws {
+            let options = FormaDecoder.JSONEncoder.Options(
+                dateEncodingStrategy: .custom { date, encoder throws(EncodingError) in
+                    try encoder.encode(Int(date.timeIntervalSince1970))
+                }
+            )
+            #expect(
+                try encoded(options: options) { generator throws(EncodingError) in
+                    try generator.encode(Date(timeIntervalSince1970: 42))
+                } == "42"
+            )
+        }
+
+        @Test
         func `test encode data, uses base64 by default`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in try generator.encode(Data([0x01, 0x02, 0x03])) }
                     == "\"AQID\""
+            )
+        }
+
+        @Test
+        func `test encode data, uses the configured strategy`() throws {
+            let data = Data([1, 2, 3])
+
+            #expect(
+                try encoded(options: .init(dataEncodingStrategy: .deferredToData)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "[1,2,3]"
+            )
+            #expect(
+                try encoded(options: .init(dataEncodingStrategy: .base64)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "\"AQID\""
+            )
+            #expect(
+                try encoded(
+                    options: .init(
+                        dataEncodingStrategy: .custom { data, encoder throws(EncodingError) in
+                            try encoder.encode(data.count)
+                        }
+                    )
+                ) { generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "3"
             )
         }
 
@@ -442,6 +544,122 @@
                     CodingPath(components: [.stringKey("first")]),
                     CodingPath(components: [.stringKey("second")]),
                 ]
+            )
+        }
+
+        @Test
+        func `test pretty printed array`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([[Scalar(value: 1)], [Scalar(value: 2)]], with: &context)
+                } == "[\n  [\n    1\n  ],\n  [\n    2\n  ]\n]"
+            )
+        }
+
+        @Test
+        func `test pretty printed empty containers`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([] as [Scalar], with: &context)
+                } == "[]"
+            )
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([:] as [String: Int8], with: &context)
+                } == "{}"
+            )
+        }
+
+        @Test
+        func `test pretty printed object, sorts keys`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: [.prettyPrinted, .sortedKeys])) {
+                    generator throws(EncodingError) in
+                    try generator.encode(["b": 1, "a": 2] as [String: Int8], with: &context)
+                } == "{\n  \"a\": 2,\n  \"b\": 1\n}"
+            )
+        }
+
+        @Test
+        func `test sorted keys, sorts dictionary keys`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
+                    try generator.encode(["b": 1, "a": 2] as [String: Int8], with: &context)
+                } == "{\"a\":2,\"b\":1}"
+            )
+        }
+
+        @Test
+        func `test container, sorts keys when sortedKeys is set`() throws {
+            #expect(
+                try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .second, value: .encode(2 as Int8)),
+                                (key: .first, value: .encode(1 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"first\":1,\"second\":2}"
+            )
+        }
+
+        @Test
+        func `test container, converts keys to snake case`() throws {
+            #expect(
+                try encoded(options: .init(keyEncodingStrategy: .convertToSnakeCase)) {
+                    generator throws(EncodingError) in
+                    try generator.container(keyedBy: SnakeKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .oneTwo, value: .encode(1 as Int8)),
+                                (key: .threeFour, value: .encode(2 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"one_two\":1,\"three_four\":2}"
+            )
+        }
+
+        @Test
+        func `test container, applies the custom key strategy`() throws {
+            let options = FormaDecoder.JSONEncoder.Options(
+                keyEncodingStrategy: .custom { path in
+                    switch path.components.last {
+                    case .stringKey(let value): return AnyCodingKey(stringValue: "custom_\(value)")
+                    case .intKey(let value): return AnyCodingKey(intValue: value)
+                    case .index(let index): return AnyCodingKey(intValue: index)
+                    case .none: return AnyCodingKey(stringValue: "custom")
+                    }
+                }
+            )
+            #expect(
+                try encoded(options: options) { generator throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .first, value: .encode(1 as Int8)),
+                                (key: .second, value: .encode(2 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"custom_first\":1,\"custom_second\":2}"
+            )
+        }
+
+        @Test
+        func `test encode dictionary, converts keys to snake case`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(keyEncodingStrategy: .convertToSnakeCase)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(["oneTwo": 1] as [String: Int8], with: &context)
+                } == "{\"one_two\":1}"
             )
         }
 

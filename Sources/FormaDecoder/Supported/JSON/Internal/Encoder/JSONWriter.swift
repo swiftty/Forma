@@ -2,16 +2,20 @@
 
     @usableFromInline
     @frozen
-    struct JSONWriter: ~Copyable, ~Escapable {
+    struct JSONWriter: ~Copyable {
 
         @usableFromInline
         var buffer: UnsafeMutablePointer<JSONBuffer>
 
+        /// The nesting depth of the container being written.
+        @usableFromInline
+        var depth: Int
+
         /// A writer that shares `buffer` without taking ownership of it.
         @inlinable
-        @_lifetime(immortal)
         init(borrowing buffer: UnsafeMutablePointer<JSONBuffer>) {
             self.buffer = buffer
+            self.depth = 0
         }
 
         /// The written bytes as a UTF-8 string.
