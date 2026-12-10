@@ -3,7 +3,7 @@
 /// The interface follows `Swift.DecodingError`: each case carries a
 /// ``Context``. The context uses this library's ``CodingPath`` instead of an
 /// array of coding keys, and records the location of the failure in the source.
-public enum DecodingError: Error {
+public enum DecodingError: Error, Sendable {
     /// A value of the given type could not be decoded because it had the wrong type.
     case typeMismatch(Any.Type, Context)
 
@@ -11,7 +11,14 @@ public enum DecodingError: Error {
     case valueNotFound(Any.Type, Context)
 
     /// A keyed value could not be found.
-    case keyNotFound(any CodingKey, Context)
+    ///
+    /// Ideally this would be `any CodingKey`, matching `Swift.DecodingError`.
+    /// It is a concrete `CodingPath.Component` instead because a non-error
+    /// existential payload in this enum crashes the Swift 6.4 optimizer
+    /// (EagerSpecializer) when `JSONParser.decodeStringKeyedDictionary` is
+    /// specialized. Switch back to `any CodingKey` once the compiler bug is
+    /// fixed.
+    case keyNotFound(CodingPath.Component, Context)
 
     /// The data is corrupted.
     case dataCorrupted(Context)
@@ -81,13 +88,13 @@ public struct ErrorLocation: Equatable, Hashable, Sendable {
 /// `Error` implies `Sendable`, but the carried value is type-erased and may
 /// not be `Sendable`, hence the unchecked conformance (the value exists for
 /// diagnostics only).
-public enum EncodingError: Error, @unchecked Sendable {
+public enum EncodingError: Error, Sendable {
     /// A value could not be encoded.
     ///
     /// - Parameters:
     ///   - value: The value that could not be encoded.
     ///   - context: Where and why encoding failed.
-    case invalidValue(Any, Context)
+    case invalidValue(any Sendable, Context)
 
     /// The context of an encoding failure.
     public struct Context: Sendable {
