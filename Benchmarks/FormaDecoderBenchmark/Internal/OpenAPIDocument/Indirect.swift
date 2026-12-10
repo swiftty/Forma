@@ -1,6 +1,6 @@
 package import protocol Swift::Decodable
 package import protocol Swift::Decoder
-package import FormaDecoderMacros
+package import FormaMacros
 
 package struct Indirect<T> {
     var value: T { values[0] }
@@ -25,13 +25,13 @@ extension Indirect: CustomDebugStringConvertible where T: CustomDebugStringConve
     package var debugDescription: String { value.debugDescription }
 }
 
-extension Indirect: FormaDecoder::Decodable where T: FormaDecoder::Decodable {
+extension Indirect: Forma::Decodable where T: Forma::Decodable {
     package typealias DecodingContext = T.DecodingContext
 
     package init(
-        from decoder: inout some FormaDecoder::Decoder & ~Escapable,
+        from decoder: inout some Forma::Decoder & ~Escapable,
         context: inout DecodingContext,
-    ) throws(FormaDecoder::DecodingError) {
+    ) throws(Forma::DecodingError) {
         values = [try decoder.decode(T.self, with: &context)]
     }
 }

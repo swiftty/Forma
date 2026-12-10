@@ -1,4 +1,4 @@
-# FormaDecoder
+# Forma
 
 A JSON and JSON5 decoder and a JSON encoder for Swift. It provides `Decodable` and
 `Encodable` protocols with matching `@Decodable`, `@Encodable` and `@Codable` macros,
@@ -6,18 +6,18 @@ with a borrowing-based design that avoids unnecessary copies.
 
 ## Installation
 
-Add the package as a Swift Package Manager dependency. The product name is `FormaDecoder`.
+Add the package as a Swift Package Manager dependency. The product name is `Forma`.
 
 ```swift
 // Package.swift
 dependencies: [
-    .package(url: "https://github.com/swiftty/FormaDecoder.git", from: "0.1.0"),
+    .package(url: "https://github.com/swiftty/Forma.git", from: "0.1.0"),
 ],
 targets: [
     .target(
         name: "MyApp",
         dependencies: [
-            .product(name: "FormaDecoder", package: "JSONReader"),
+            .product(name: "Forma", package: "Forma"),
         ]
     ),
 ]
@@ -27,11 +27,11 @@ Adjust the package reference to match how you added the dependency.
 
 ## Quick Start
 
-Import `FormaDecoderMacros` to use the macro.
+Import `FormaMacros` to use the macro.
 
 ```swift
 import Foundation
-import FormaDecoderMacros
+import FormaMacros
 
 @Decodable
 struct User {
@@ -65,7 +65,7 @@ To conform without the macro, use the keyed or unkeyed container APIs. This libr
 `Decodable` is a separate protocol from the standard library's `Decodable`.
 
 ```swift
-import FormaDecoder
+import Forma
 
 
 struct User {

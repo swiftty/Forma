@@ -1,6 +1,6 @@
 public import protocol Swift::Decodable
 public import protocol Swift::Decoder
-package import FormaDecoderMacros
+package import FormaMacros
 
 /// A decoded OpenAPI 3.0 document.
 ///

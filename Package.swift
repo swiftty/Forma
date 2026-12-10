@@ -5,15 +5,15 @@ import PackageDescription
 import CompilerPluginSupport
 
 let package = Package(
-    name: "FormaDecoder",
+    name: "Forma",
     platforms: [
         .macOS(.v27),
     ],
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
-            name: "FormaDecoder",
-            targets: ["FormaDecoder", "FormaDecoderMacros"]
+            name: "Forma",
+            targets: ["Forma", "FormaMacros"]
         ),
     ],
     traits: [
@@ -29,7 +29,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "FormaDecoder",
+            name: "Forma",
             dependencies: [],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
@@ -37,15 +37,15 @@ let package = Package(
             ],
         ),
         .target(
-            name: "FormaDecoderMacros",
+            name: "FormaMacros",
             dependencies: [
-                "FormaDecoder",
-                "FormaDecoderMacroPlugin"
+                "Forma",
+                "FormaMacroPlugin"
             ]
         ),
 
         .macro(
-            name: "FormaDecoderMacroPlugin",
+            name: "FormaMacroPlugin",
             dependencies: [
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
@@ -60,17 +60,17 @@ let package = Package(
 
         // MARK: -
         .testTarget(
-            name: "FormaDecoderTests",
-            dependencies: ["FormaDecoder"],
+            name: "FormaTests",
+            dependencies: ["Forma"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes"),
             ],
         ),
         .testTarget(
-            name: "FormaDecoderMacroPluginTests",
+            name: "FormaMacroPluginTests",
             dependencies: [
-                "FormaDecoderMacroPlugin",
+                "FormaMacroPlugin",
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
             ],
@@ -79,10 +79,10 @@ let package = Package(
             ],
         ),
         .testTarget(
-            name: "FormaDecoderIntegrationTests",
+            name: "FormaIntegrationTests",
             dependencies: [
-                "FormaDecoder",
-                "FormaDecoderMacros",
+                "Forma",
+                "FormaMacros",
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),

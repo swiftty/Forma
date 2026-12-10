@@ -2,9 +2,9 @@
 
 import Benchmark
 import Foundation
-import FormaDecoder
+import Forma
 
-private struct BenchmarkRecord: FormaDecoder::Encodable, Swift::Encodable {
+private struct BenchmarkRecord: Forma::Encodable, Swift::Encodable {
     let id: Int
     let name: String
     let isActive: Bool
@@ -18,10 +18,10 @@ private struct BenchmarkRecord: FormaDecoder::Encodable, Swift::Encodable {
     }
 
     func encode(
-        to encoder: inout some FormaDecoder::Encoder & ~Copyable & ~Escapable,
+        to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
-    ) throws(FormaDecoder::EncodingError) {
-        try encoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::EncodingError) in
+    ) throws(Forma::EncodingError) {
+        try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
             try container.encode(
                 (
                     (key: .id, value: .encode(id)),
@@ -74,7 +74,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("FormaEncoder recordArray", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! FormaDecoder::JSONEncoder().encode(recordArray)
+            let result = try! Forma::JSONEncoder().encode(recordArray)
             blackHole(result)
         }
     }
@@ -88,7 +88,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("FormaEncoder intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! FormaDecoder::JSONEncoder().encode(intDictionary)
+            let result = try! Forma::JSONEncoder().encode(intDictionary)
             blackHole(result)
         }
     }
