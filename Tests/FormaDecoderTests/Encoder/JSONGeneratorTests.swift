@@ -71,8 +71,11 @@
         case second
     }
 
-    private func encoded(_ body: (inout JSONGenerator) throws(EncodingError) -> Void) throws -> String {
-        try withGenerator { generator in
+    private func encoded(
+        options: FormaDecoder.JSONEncoder.Options = .init(),
+        _ body: (inout JSONGenerator) throws(EncodingError) -> Void,
+    ) throws -> String {
+        try withGenerator(options: options) { generator in
             try body(&generator)
             return generator.string
         }
@@ -442,6 +445,68 @@
                     CodingPath(components: [.stringKey("first")]),
                     CodingPath(components: [.stringKey("second")]),
                 ]
+            )
+        }
+
+        @Test
+        func `test pretty printed array`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([[Scalar(value: 1)], [Scalar(value: 2)]], with: &context)
+                } == "[\n  [\n    1\n  ],\n  [\n    2\n  ]\n]"
+            )
+        }
+
+        @Test
+        func `test pretty printed empty containers`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([] as [Scalar], with: &context)
+                } == "[]"
+            )
+            #expect(
+                try encoded(options: .init(outputFormatting: .prettyPrinted)) { generator throws(EncodingError) in
+                    try generator.encode([:] as [String: Int8], with: &context)
+                } == "{}"
+            )
+        }
+
+        @Test
+        func `test pretty printed object, sorts keys`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: [.prettyPrinted, .sortedKeys])) {
+                    generator throws(EncodingError) in
+                    try generator.encode(["b": 1, "a": 2] as [String: Int8], with: &context)
+                } == "{\n  \"a\": 2,\n  \"b\": 1\n}"
+            )
+        }
+
+        @Test
+        func `test sorted keys, sorts dictionary keys`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
+                    try generator.encode(["b": 1, "a": 2] as [String: Int8], with: &context)
+                } == "{\"a\":2,\"b\":1}"
+            )
+        }
+
+        @Test
+        func `test container, sorts keys when sortedKeys is set`() throws {
+            #expect(
+                try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .second, value: .encode(2 as Int8)),
+                                (key: .first, value: .encode(1 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"first\":1,\"second\":2}"
             )
         }
 

@@ -6,16 +6,18 @@
         mutating func container<T: ~Copyable>(
             body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
         ) throws(EncodingError) -> T {
-            writer.writeArrayBeginning()
+            let start = session.writer.count
+            session.writer.writeArrayBeginning()
 
             var container = AnyUnkeyedEncodingContainer(
-                JSONUnkeyedEncodingContainer(
-                    session: Session(codingPath: codingPath, buffer: writer.buffer)
-                )
+                JSONUnkeyedEncodingContainer(session: session)
             )
             let result = try body(&container)
 
-            writer.writeArrayEnd()
+            session.writer.writeArrayEnd(
+                hasElements: session.writer.count > start + 1,
+                prettyPrinted: session.isPrettyPrinted,
+            )
             return result
         }
     }
@@ -57,11 +59,11 @@
                 repeat slots[(each props).index] = (each props).value.encode
 
                 for index in 0..<slots.count {
-                    if isInitial {
-                        isInitial = false
-                    } else {
-                        session.buffer.pointee.append(._comma)
-                    }
+                    session.writer.writeElementSeparator(
+                        initial: isInitial,
+                        prettyPrinted: session.isPrettyPrinted,
+                    )
+                    isInitial = false
 
                     session.codingPath.append(.index(index))
                     defer { session.codingPath.removeLast() }

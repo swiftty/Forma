@@ -52,5 +52,14 @@
             let data = try encoder.encode([Int8]())
             #expect(data == Data("[]".utf8))
         }
+
+        @Test
+        func `test encode, applies output formatting`() throws {
+            let encoder = FormaDecoder::JSONEncoder(
+                options: .init(outputFormatting: [.prettyPrinted, .sortedKeys])
+            )
+            let data = try encoder.encode(["b": 1, "a": 2] as [String: Int8])
+            #expect(data == Data("{\n  \"a\": 2,\n  \"b\": 1\n}".utf8))
+        }
     }
 #endif

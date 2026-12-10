@@ -7,14 +7,18 @@
             keyedBy type: Key.Type,
             body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
         ) throws(EncodingError) -> T {
-            writer.writeObjectBeginning()
+            let start = session.writer.count
+            session.writer.writeObjectBeginning()
 
             var container = AnyKeyedEncodingContainer(
                 JSONKeyedEncodingContainer<Key>(session: session)
             )
             let result = try body(&container)
 
-            writer.writeObjectEnd()
+            session.writer.writeObjectEnd(
+                hasElements: session.writer.count > start + 1,
+                prettyPrinted: session.isPrettyPrinted,
+            )
             return result
         }
     }
@@ -40,32 +44,45 @@
             with context: inout Context,
             _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
         ) throws(EncodingError) {
-            repeat try encodeElement(each props, context: &context)
+            if session.isSortedKeys {
+                typealias ElementEncoder =
+                    (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void
+                var entries: [(key: Key, encode: ElementEncoder)] = []
+                repeat entries.append(((each props).key, (each props).value.encode))
+                entries.sort { $0.key.stringValue < $1.key.stringValue }
+
+                for entry in entries {
+                    try encodeElement(key: entry.key, encode: entry.encode, context: &context)
+                }
+            } else {
+                repeat try encodeElement(
+                    key: (each props).key,
+                    encode: (each props).value.encode,
+                    context: &context,
+                )
+            }
         }
 
         @usableFromInline
         @_lifetime(self: copy self)
-        mutating func encodeElement<Value, Context: ~Copyable & ~Escapable>(
-            _ prop: (key: Key, value: ContainerValueEncoder<Value, Context>),
+        mutating func encodeElement<Context: ~Copyable & ~Escapable>(
+            key: Key,
+            encode: (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void,
             context: inout Context,
         ) throws(EncodingError) {
-            if isInitial {
-                isInitial = false
-            } else {
-                session.buffer.pointee.append(._comma)
-            }
+            session.writer.writeElementSeparator(initial: isInitial, prettyPrinted: session.isPrettyPrinted)
+            isInitial = false
 
-            var keyWriter = JSONWriter(borrowing: session.buffer)
-            keyWriter.writeString(prop.key.stringValue)
-            keyWriter.writeColon()
+            session.writer.writeString(key.stringValue)
+            session.writer.writeColon(prettyPrinted: session.isPrettyPrinted)
 
-            session.codingPath.append(.init(key: prop.key))
+            session.codingPath.append(.init(key: key))
             defer { session.codingPath.removeLast() }
 
             // The element encoder shares the session, so the bytes it writes
             // are visible to the enclosing generator.
             var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
-            try prop.value(&encoder, with: &context)
+            try encode(&encoder, &context)
         }
     }
 #endif
