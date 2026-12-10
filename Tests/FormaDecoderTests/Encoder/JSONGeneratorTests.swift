@@ -27,6 +27,24 @@
         }
     }
 
+    private struct ContainerValue: Encodable {
+        let value: Int8
+
+        func encode(
+            to encoder: inout some Encoder & ~Copyable & ~Escapable,
+            with context: inout Void,
+        ) throws(EncodingError) {
+            try encoder.encode { container throws(EncodingError) in
+                try container.encode(
+                    (
+                        (0, .encode(value)),
+                        (1, .encode(value)),
+                    )
+                )
+            }
+        }
+    }
+
     private final class PathRecorder {
         var paths: [CodingPath] = []
     }
@@ -49,9 +67,10 @@
     }
 
     private func encoded(_ body: (inout JSONGenerator) throws(EncodingError) -> Void) throws -> String {
-        var generator = JSONGenerator(writer: JSONWriter())
-        try body(&generator)
-        return generator.string
+        try withGenerator { generator in
+            try body(&generator)
+            return generator.string
+        }
     }
 
     @Suite
@@ -277,17 +296,107 @@
         }
 
         @Test
-        func `test finish, hands the encoded bytes to Data`() throws {
-            var generator = JSONGenerator(writer: JSONWriter())
-            try generator.encode("a\n")
-            let data = generator.finish()
-            #expect(data == Data("\"a\\n\"".utf8))
+        func `test unkeyed encode, writes elements in order`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (0, .encode(1 as Int8)),
+                                (1, .encode("a\n")),
+                                (2, .encode(true)),
+                            )
+                        )
+                    }
+                } == "[1,\"a\\n\",true]"
+            )
+        }
+
+        @Test
+        func `test unkeyed encode, writes values at their indices`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (1, .encode(2 as Int8)),
+                                (0, .encode(1 as Int8)),
+                            )
+                        )
+                    }
+                } == "[1,2]"
+            )
+        }
+
+        @Test
+        func `test unkeyed encode, fills unspecified indices with null`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (0, .encode(1 as Int8)),
+                                (2, .encode(3 as Int8)),
+                            )
+                        )
+                    }
+                } == "[1,null,3]"
+            )
+        }
+
+        @Test
+        func `test unkeyed encode, writes an empty array`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode { container throws(EncodingError) in
+                        try container.encode(())
+                    }
+                } == "[]"
+            )
+        }
+
+        @Test
+        func `test unkeyed encode, nests unkeyed containers`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (0, .encode(ContainerValue(value: 1))),
+                                (1, .encode(ContainerValue(value: 2))),
+                            )
+                        )
+                    }
+                } == "[[1,1],[2,2]]"
+            )
+        }
+
+        @Test
+        func `test unkeyed encode, updates the coding path`() throws {
+            let recorder = PathRecorder()
+            _ = try encoded { generator throws(EncodingError) in
+                try generator.encode { container throws(EncodingError) in
+                    try container.encode(
+                        (
+                            (0, .encode(PathProbe(recorder: recorder))),
+                            (1, .encode(PathProbe(recorder: recorder))),
+                        )
+                    )
+                }
+            }
+            #expect(
+                recorder.paths == [
+                    CodingPath(components: [.index(0)]),
+                    CodingPath(components: [.index(1)]),
+                ]
+            )
         }
 
         @Test
         func `test codingPath, is empty by default`() {
-            let generator = JSONGenerator(writer: JSONWriter())
-            #expect(generator.codingPath.components.isEmpty)
+            withGenerator { generator in
+                #expect(generator.codingPath.components.isEmpty)
+            }
         }
     }
 #endif

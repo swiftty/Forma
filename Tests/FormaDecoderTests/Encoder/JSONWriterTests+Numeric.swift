@@ -51,9 +51,10 @@
                 return
             }
 
-            var writer = JSONWriter()
-            writer.writeInteger(value)
-            let json = writer.string
+            let json = withWriter { writer in
+                writer.writeInteger(value)
+                return writer.string
+            }
             #expect(
                 json == expected,
                 "\(T.self) wrote \(String(reflecting: json)) instead of \(String(reflecting: expected))",
@@ -211,25 +212,19 @@
 
     @Test
     func `test writeInteger, appends to the existing output`() {
-        var writer = JSONWriter()
-        writer.writeInteger(12 as Int8)
-        writer.writeInteger(-3 as Int8)
-        writer.writeInteger(0 as Int8)
-        #expect(writer.string == "12-30")
+        withWriter { writer in
+            writer.writeInteger(12 as Int8)
+            writer.writeInteger(-3 as Int8)
+            writer.writeInteger(0 as Int8)
+            #expect(writer.string == "12-30")
+        }
     }
 
     @Test(arguments: [1, 2, 3, 7, 63, 64, 65])
     private func `test writeInteger, grows the buffer`(capacity: Int) {
-        var writer = JSONWriter(capacity: capacity)
-        writer.writeInteger(UInt128.max)
-        #expect(writer.string == "340282366920938463463374607431768211455")
-    }
-
-    @Test
-    func `test finish, hands the written bytes to Data`() {
-        var writer = JSONWriter()
-        writer.writeInteger(123 as Int8)
-        let data = writer.finish()
-        #expect(data == Data("123".utf8))
+        withWriter(capacity: capacity) { writer in
+            writer.writeInteger(UInt128.max)
+            #expect(writer.string == "340282366920938463463374607431768211455")
+        }
     }
 #endif

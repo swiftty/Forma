@@ -5,7 +5,7 @@
         @inline(always)
         mutating func writeLiteral(_ literal: StaticString) {
             literal.withUTF8Buffer { utf8 in
-                buffer.append(bytes: RawSpan(_unsafeBytes: UnsafeRawBufferPointer(utf8)))
+                append(bytes: RawSpan(_unsafeBytes: UnsafeRawBufferPointer(utf8)))
             }
         }
 

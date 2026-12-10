@@ -46,9 +46,10 @@
                 return
             }
 
-            var writer = JSONWriter()
-            writer.writeFloatingPoint(value)
-            let json = writer.string
+            let json = withWriter { writer in
+                writer.writeFloatingPoint(value)
+                return writer.string
+            }
             #expect(
                 json == expected,
                 "\(T.self) wrote \(String(reflecting: json)) instead of \(String(reflecting: expected))",
@@ -217,25 +218,19 @@
 
     @Test
     func `test writeFloatingPoint, appends to the existing output`() {
-        var writer = JSONWriter()
-        writer.writeFloatingPoint(1.5 as Double)
-        writer.writeFloatingPoint(-0.25 as Float)
-        writer.writeFloatingPoint(0.0 as Float16)
-        #expect(writer.string == "1.5-0.250.0")
+        withWriter { writer in
+            writer.writeFloatingPoint(1.5 as Double)
+            writer.writeFloatingPoint(-0.25 as Float)
+            writer.writeFloatingPoint(0.0 as Float16)
+            #expect(writer.string == "1.5-0.250.0")
+        }
     }
 
     @Test(arguments: [1, 2, 3, 7, 63, 64, 65])
     private func `test writeFloatingPoint, grows the buffer`(capacity: Int) {
-        var writer = JSONWriter(capacity: capacity)
-        writer.writeFloatingPoint(Double.greatestFiniteMagnitude)
-        #expect(writer.string == "1.7976931348623157e+308")
-    }
-
-    @Test
-    func `test finish, hands the written floating-point bytes to Data`() {
-        var writer = JSONWriter()
-        writer.writeFloatingPoint(1.5 as Double)
-        let data = writer.finish()
-        #expect(data == Data("1.5".utf8))
+        withWriter(capacity: capacity) { writer in
+            writer.writeFloatingPoint(Double.greatestFiniteMagnitude)
+            #expect(writer.string == "1.7976931348623157e+308")
+        }
     }
 #endif

@@ -9,13 +9,29 @@
         var writer: JSONWriter
 
         @usableFromInline
-        var codingPath: CodingPath
+        var session: Session
+
+        @usableFromInline
+        var codingPath: CodingPath {
+            get { session.codingPath }
+            set { session.codingPath = newValue }
+        }
 
         @usableFromInline
         @_lifetime(copy writer)
-        init(writer: consuming JSONWriter, codingPath: CodingPath = .init()) {
+        init(writer: consuming JSONWriter) {
             self.writer = writer
-            self.codingPath = codingPath
+            self.session = Session(
+                codingPath: .init(),
+                buffer: self.writer.buffer,
+            )
+        }
+
+        @usableFromInline
+        @_lifetime(immortal)
+        init(session: Session) {
+            self.writer = JSONWriter(borrowing: session.buffer)
+            self.session = session
         }
 
         /// The encoded JSON as a UTF-8 string.
@@ -23,17 +39,32 @@
         var string: String {
             writer.string
         }
+    }
 
-        /// Returns the encoded JSON and gives up the buffer.
+    extension JSONGenerator {
+        /// Mutable encoding progress shared between the generator and its
+        /// containers.
+        ///
+        /// Reference semantics are intentional: copies of the generator and of
+        /// a container all observe the same coding path and output bytes.
         @usableFromInline
-        consuming func finish() -> Data {
-            writer.finish()
+        final class Session {
+            @usableFromInline
+            var codingPath: CodingPath
+
+            @usableFromInline
+            let buffer: UnsafeMutablePointer<JSONBuffer>
+
+            @usableFromInline
+            init(codingPath: CodingPath, buffer: UnsafeMutablePointer<JSONBuffer>) {
+                self.codingPath = codingPath
+                self.buffer = buffer
+            }
         }
     }
 
     extension JSONGenerator {
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode<T>(
             _ value: borrowing T,
             with context: inout T.EncodingContext,
@@ -43,7 +74,6 @@
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode<Element>(
             _ value: [Element],
             with context: inout Element.EncodingContext,
@@ -62,7 +92,6 @@
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode<let size: Int, Element>(
             _ value: InlineArray<size, Element>,
             with context: inout Element.EncodingContext,
@@ -81,7 +110,6 @@
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode<Key, Value>(
             _ value: [Key: Value],
             with context: inout Value.EncodingContext,
@@ -108,7 +136,6 @@
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode<Key, Value>(
             _ value: KeyValuePairs<Key, Value>,
             with context: inout Value.EncodingContext,
@@ -135,115 +162,96 @@
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Bool) throws(EncodingError) {
             writer.writeBool(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int8) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int16) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int32) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int64) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Int128) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt8) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt16) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt32) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt64) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: UInt128) throws(EncodingError) {
             writer.writeInteger(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Float) throws(EncodingError) {
             writer.writeFloatingPoint(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Double) throws(EncodingError) {
             writer.writeFloatingPoint(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: CGFloat) throws(EncodingError) {
             writer.writeFloatingPoint(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Float16) throws(EncodingError) {
             writer.writeFloatingPoint(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: String) throws(EncodingError) {
             writer.writeString(value)
         }
 
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encodeNil() throws(EncodingError) {
             writer.writeNull()
         }
@@ -251,7 +259,6 @@
         /// Encodes `value` as seconds since the reference date, matching the
         /// default ``JSONDecoder`` date strategy.
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Date) throws(EncodingError) {
             writer.writeFloatingPoint(value.timeIntervalSinceReferenceDate)
         }
@@ -259,7 +266,6 @@
         /// Encodes `value` as a Base64 string, matching the default ``JSONDecoder``
         /// data strategy.
         @usableFromInline
-        @_lifetime(self: copy self)
         mutating func encode(_ value: Data) throws(EncodingError) {
             writer.writeString(value.base64EncodedString())
         }

@@ -13,9 +13,10 @@
         }
 
         func verify() throws {
-            var writer = JSONWriter()
-            writer.writeString(input)
-            let json = writer.string
+            let json = withWriter { writer in
+                writer.writeString(input)
+                return writer.string
+            }
             #expect(
                 json == expected,
                 "wrote \(String(reflecting: json)) instead of \(String(reflecting: expected))",
@@ -99,9 +100,10 @@
             input.unicodeScalars.append(Unicode.Scalar(value))
         }
 
-        var writer = JSONWriter()
-        writer.writeString(input)
-        let json = writer.string
+        let json = withWriter { writer in
+            writer.writeString(input)
+            return writer.string
+        }
 
         var reader = JSONReader(json)
         let parsed = try reader.parseStringValue()
@@ -112,24 +114,18 @@
 
     @Test
     func `test writeString, appends to the existing output`() {
-        var writer = JSONWriter()
-        writer.writeInteger(1 as Int8)
-        writer.writeString("a\nb")
-        #expect(writer.string == "1\"a\\nb\"")
+        withWriter { writer in
+            writer.writeInteger(1 as Int8)
+            writer.writeString("a\nb")
+            #expect(writer.string == "1\"a\\nb\"")
+        }
     }
 
     @Test(arguments: [1, 2, 3, 7, 63, 64, 65])
     private func `test writeString, grows the buffer`(capacity: Int) {
-        var writer = JSONWriter(capacity: capacity)
-        writer.writeString("a\nbcdefghij")
-        #expect(writer.string == "\"a\\nbcdefghij\"")
-    }
-
-    @Test
-    func `test finish, hands the written string bytes to Data`() {
-        var writer = JSONWriter()
-        writer.writeString("a\n")
-        let data = writer.finish()
-        #expect(data == Data("\"a\\n\"".utf8))
+        withWriter(capacity: capacity) { writer in
+            writer.writeString("a\nbcdefghij")
+            #expect(writer.string == "\"a\\nbcdefghij\"")
+        }
     }
 #endif

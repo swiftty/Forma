@@ -7,7 +7,7 @@
     /// copying when it is finished.
     @usableFromInline
     @frozen
-    struct JSONBuffer: ~Copyable, ~Escapable {
+    struct JSONBuffer: ~Copyable {
         @usableFromInline
         var base: UnsafeMutableRawPointer
 

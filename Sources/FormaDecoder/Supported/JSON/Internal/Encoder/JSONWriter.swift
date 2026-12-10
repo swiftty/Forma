@@ -1,35 +1,55 @@
 #if SupportJSON
-    public import struct Foundation::Data
 
-    /// Appends encoded JSON bytes to an owned buffer.
-    ///
-    /// The writer is the encoding counterpart of ``JSONReader``: it owns the
-    /// output buffer and exposes one writing primitive per JSON value kind.
-    /// Containers are responsible for punctuation such as commas and colons.
-    ///
-    /// The writer is noncopyable because it owns its buffer. ``finish()`` hands
-    /// the buffer to `Data` without copying.
     @usableFromInline
     @frozen
     struct JSONWriter: ~Copyable, ~Escapable {
-        @usableFromInline
-        var buffer: JSONBuffer
 
+        @usableFromInline
+        var buffer: UnsafeMutablePointer<JSONBuffer>
+
+        /// A writer that shares `buffer` without taking ownership of it.
         @inlinable
-        init(capacity: Int = 64) {
-            self.buffer = JSONBuffer(capacity: capacity)
+        @_lifetime(immortal)
+        init(borrowing buffer: UnsafeMutablePointer<JSONBuffer>) {
+            self.buffer = buffer
         }
 
         /// The written bytes as a UTF-8 string.
         @inlinable
         var string: String {
-            buffer.string
+            buffer.pointee.string
         }
 
-        /// Returns the written bytes as `Data` and gives up the buffer.
         @inlinable
-        consuming func finish() -> Data {
-            buffer.finish()
+        var count: Int {
+            buffer.pointee.count
+        }
+
+        @inlinable
+        subscript(index: Int) -> UInt8 {
+            get {
+                buffer.pointee[index]
+            }
+            set {
+                buffer.pointee[index] = newValue
+            }
+        }
+
+        @inlinable
+        mutating func append(_ byte: UInt8) {
+            buffer.pointee.append(byte)
+        }
+
+        /// Appends the bytes of `bytes` in order.
+        @inlinable
+        mutating func append(bytes: RawSpan) {
+            buffer.pointee.append(bytes: bytes)
+        }
+
+        /// Makes room for at least `minimum` bytes, growing geometrically.
+        @inlinable
+        mutating func ensureCapacity(for minimum: Int) {
+            buffer.pointee.ensureCapacity(for: minimum)
         }
     }
 #endif

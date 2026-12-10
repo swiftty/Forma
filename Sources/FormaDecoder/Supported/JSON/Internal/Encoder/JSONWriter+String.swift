@@ -7,7 +7,7 @@
         /// all other bytes are copied as UTF-8.
         @inlinable
         mutating func writeString(_ value: String) {
-            buffer.append(._doubleQuote)
+            append(._doubleQuote)
 
             var string = value
             string.withUTF8 { utf8 in
@@ -25,7 +25,7 @@
                 append(utf8: utf8, from: chunkStart, to: utf8.count)
             }
 
-            buffer.append(._doubleQuote)
+            append(._doubleQuote)
         }
 
         /// Appends `utf8[start..<end]` without escaping.
@@ -33,7 +33,7 @@
         mutating func append(utf8: UnsafeBufferPointer<UInt8>, from start: Int, to end: Int) {
             guard start < end else { return }
             let bytes = UnsafeRawBufferPointer(start: utf8.baseAddress! + start, count: end - start)
-            buffer.append(bytes: RawSpan(_unsafeBytes: bytes))
+            append(bytes: RawSpan(_unsafeBytes: bytes))
         }
 
         /// Appends the escape sequence for `byte`.
@@ -56,8 +56,8 @@
                 writeLiteral("\\t")
             default:
                 writeLiteral("\\u00")
-                buffer.append(Self.hexDigit(byte >> 4))
-                buffer.append(Self.hexDigit(byte & 0x0F))
+                append(Self.hexDigit(byte >> 4))
+                append(Self.hexDigit(byte & 0x0F))
             }
         }
 

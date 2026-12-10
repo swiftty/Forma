@@ -28,7 +28,7 @@
                     start: digits.baseAddress! + start,
                     count: digits.count - start,
                 )
-                buffer.append(bytes: RawSpan(_unsafeBytes: bytes))
+                append(bytes: RawSpan(_unsafeBytes: bytes))
             }
         }
     }

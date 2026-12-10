@@ -17,7 +17,7 @@
                 writeLiteral(string)
             } else {
                 let string = String(describing: value)
-                buffer.append(bytes: string.utf8.span.bytes)
+                append(bytes: string.utf8.span.bytes)
             }
         }
     }
