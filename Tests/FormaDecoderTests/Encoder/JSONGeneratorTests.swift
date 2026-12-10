@@ -136,6 +136,71 @@
         }
 
         @Test
+        func `test encode date, uses the configured strategy`() throws {
+            let date = Date(timeIntervalSince1970: 1.5)
+
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .deferredToDate)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "-978307198.5"
+            )
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .secondsSince1970)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "1.5"
+            )
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .millisecondsSince1970)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "1500.0"
+            )
+        }
+
+        @Test
+        func `test encode date, writes iso8601`() throws {
+            let date = Date(timeIntervalSinceReferenceDate: 123.5)
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .iso8601)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "\"2001-01-01T00:02:03.500Z\""
+            )
+        }
+
+        @Test
+        func `test encode date, writes with the formatter`() throws {
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            formatter.timeZone = TimeZone(secondsFromGMT: 0)
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+
+            let date = Date(timeIntervalSinceReferenceDate: 123.5)
+            #expect(
+                try encoded(options: .init(dateEncodingStrategy: .formatted(formatter))) {
+                    generator throws(EncodingError) in
+                    try generator.encode(date)
+                } == "\"2001-01-01 00:02:03\""
+            )
+        }
+
+        @Test
+        func `test encode date, calls the custom encoder`() throws {
+            let options = FormaDecoder.JSONEncoder.Options(
+                dateEncodingStrategy: .custom { date, encoder throws(EncodingError) in
+                    try encoder.encode(Int(date.timeIntervalSince1970))
+                }
+            )
+            #expect(
+                try encoded(options: options) { generator throws(EncodingError) in
+                    try generator.encode(Date(timeIntervalSince1970: 42))
+                } == "42"
+            )
+        }
+
+        @Test
         func `test encode data, uses base64 by default`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in try generator.encode(Data([0x01, 0x02, 0x03])) }

@@ -308,11 +308,31 @@
             session.writer.writeNull()
         }
 
-        /// Encodes `value` as seconds since the reference date, matching the
-        /// default ``JSONDecoder`` date strategy.
+        /// Encodes `value` with the configured ``JSONEncoder/Options/DateEncodingStrategy``.
         @usableFromInline
         mutating func encode(_ value: Date) throws(EncodingError) {
-            session.writer.writeFloatingPoint(value.timeIntervalSinceReferenceDate)
+            switch session.options.pointee.dateEncodingStrategy {
+            case .deferredToDate:
+                session.writer.writeFloatingPoint(value.timeIntervalSinceReferenceDate)
+
+            case .secondsSince1970:
+                session.writer.writeFloatingPoint(value.timeIntervalSince1970)
+
+            case .millisecondsSince1970:
+                session.writer.writeFloatingPoint(value.timeIntervalSince1970 * 1000)
+
+            case .iso8601:
+                // Matches the style ``JSONDecoder`` uses to parse ISO 8601 dates.
+                let string = value.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+                session.writer.writeString(string)
+
+            case .formatted(let formatter):
+                session.writer.writeString(formatter.string(from: value))
+
+            case .custom(let custom):
+                var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
+                try custom(value, &encoder)
+            }
         }
 
         /// Encodes `value` as a Base64 string, matching the default ``JSONDecoder``
