@@ -378,6 +378,8 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 
 public protocol UnkeyedDecodingContainer: ~Escapable {
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
         with context: inout Context,
@@ -407,6 +409,10 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
 }
 
 public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable {
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
+
     @usableFromInline
     var inner: any UnkeyedDecodingContainer & ~Escapable
 

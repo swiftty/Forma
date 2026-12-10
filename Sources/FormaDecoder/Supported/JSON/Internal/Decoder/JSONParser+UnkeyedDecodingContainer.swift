@@ -64,6 +64,11 @@
     @usableFromInline
     struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
         @usableFromInline
+        var codingPath: CodingPath {
+            session.codingPath
+        }
+
+        @usableFromInline
         var span: RawSpan
 
         @usableFromInline
