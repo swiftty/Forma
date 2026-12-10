@@ -18,7 +18,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: DataKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: DataKey.self) { container throws(DecodingError) in
                 try container.decode(
                     to: DataAndValue.init,
                     (
@@ -154,7 +154,8 @@
                     throw DecodingError.dataCorrupted(
                         .init(
                             codingPath: .init(),
-                            debugDescription: "Invalid Base64: \(string)",)
+                            debugDescription: "Invalid Base64: \(string)",
+                        )
                     )
                 }
                 return data
@@ -176,8 +177,8 @@
                         .dataCorrupted(
                             .init(
                                 codingPath: .init(),
-
-                                debugDescription: "Invalid Base64: \(string)",)
+                                debugDescription: "Invalid Base64: \(string)",
+                            )
                         )
                 }
                 return data

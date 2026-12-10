@@ -27,7 +27,7 @@
             from decoder: inout some FormaDecoder::Decoder & ~Escapable,
             context: inout Void,
         ) throws(FormaDecoder::DecodingError) {
-            self = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+            self = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                 try container.decode(
                     to: {
                         (id: Int, name: String, isActive: Bool, score: Double) in

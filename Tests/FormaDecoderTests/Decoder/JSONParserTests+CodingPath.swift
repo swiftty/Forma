@@ -15,7 +15,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
                 try container.decode(to: CodingPathInner.init, ((.b, .decode(Int.self))))
             }
         }
@@ -29,7 +29,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
                 try container.decode(to: CodingPathOuter.init, ((.a, .decode(CodingPathInner.self))))
             }
         }

@@ -4,7 +4,7 @@
     extension JSONParser {
         @usableFromInline
         @_lifetime(self: copy self)
-        package mutating func decode<T: ~Copyable>(
+        package mutating func container<T: ~Copyable>(
             body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
         ) throws(DecodingError) -> T {
             try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)

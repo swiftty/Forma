@@ -22,7 +22,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: DateKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: DateKey.self) { container throws(DecodingError) in
                 try container.decode(
                     to: DateAndValue.init,
                     (
@@ -205,7 +205,8 @@
                         .dataCorrupted(
                             .init(
                                 codingPath: .init(),
-                                debugDescription: "Invalid date: \(string)",)
+                                debugDescription: "Invalid date: \(string)",
+                            )
                         )
                 }
                 return date
@@ -227,7 +228,8 @@
                         .dataCorrupted(
                             .init(
                                 codingPath: .init(),
-                                debugDescription: "Invalid date: \(string)",)
+                                debugDescription: "Invalid date: \(string)",
+                            )
                         )
                 }
                 return date

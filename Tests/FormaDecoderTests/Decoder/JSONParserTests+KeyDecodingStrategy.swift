@@ -40,7 +40,7 @@
     ) throws(DecodingError) -> T {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
             var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(keyedBy: type) {
+            return try parser.container(keyedBy: type) {
                 (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
                 do {
                     return try body(&container)
@@ -50,8 +50,8 @@
                     throw .dataCorrupted(
                         .init(
                             codingPath: .init(),
-
-                            debugDescription: "Unexpected error: \(error)",)
+                            debugDescription: "Unexpected error: \(error)",
+                        )
                     )
                 }
             }
@@ -187,7 +187,7 @@
                 to: { (outerValue: Int) in outerValue },
                 (
                     .outerValue,
-                    .decode(keyedBy: StrategyKey.self) { container throws(DecodingError) in
+                    .container(keyedBy: StrategyKey.self) { container throws(DecodingError) in
                         try container.decode(
                             to: { (innerValue: Int) in innerValue },
                             (.innerValue, .decode(Int.self)),
@@ -260,7 +260,7 @@
                 to: { (outer: Int) in outer },
                 (
                     .outer,
-                    .decode(keyedBy: StrategyKey.self) { container throws(DecodingError) in
+                    .container(keyedBy: StrategyKey.self) { container throws(DecodingError) in
                         try container.decode(
                             to: { (inner: Int) in inner },
                             (.inner, .decode(Int.self)),

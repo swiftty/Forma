@@ -34,7 +34,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: Key.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: Key.self) { container throws(DecodingError) in
                 try container.decode(
                     to: DecodableObject.init,
                     (
@@ -90,7 +90,7 @@
         let options = JSONDecoder.Options()
         return try withUnsafePointer(to: options) { options throws(DecodingError) in
             var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(keyedBy: type) {
+            return try parser.container(keyedBy: type) {
                 (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
                 do {
                     return try body(&container)
@@ -287,7 +287,7 @@
                     (
                         (
                             .a,
-                            .decode(keyedBy: Key.self) { container throws(DecodingError) in
+                            .container(keyedBy: Key.self) { container throws(DecodingError) in
                                 try container.decode(to: { b in b }, ((.b, .decode(Int.self))))
                             },
                         ),
@@ -489,7 +489,7 @@
                     (
                         (
                             .a,
-                            .decode(keyedBy: Key.self) { container throws(DecodingError) in
+                            .container(keyedBy: Key.self) { container throws(DecodingError) in
                                 try container.decode(
                                     to: { (a: Int, d: [DecodableObject]) in (a, d) },
                                     (

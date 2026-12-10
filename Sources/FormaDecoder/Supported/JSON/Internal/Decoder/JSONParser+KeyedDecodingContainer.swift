@@ -4,7 +4,7 @@
     extension JSONParser {
         @usableFromInline
         @_lifetime(self: copy self)
-        package mutating func decode<Key: CodingKey, T: ~Copyable>(
+        package mutating func container<Key: CodingKey, T: ~Copyable>(
             keyedBy type: Key.Type,
             body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
         ) throws(DecodingError) -> T {

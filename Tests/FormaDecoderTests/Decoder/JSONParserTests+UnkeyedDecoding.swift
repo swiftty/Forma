@@ -56,7 +56,7 @@
         let options = JSONDecoder.Options()
         return try withUnsafePointer(to: options) { options throws(DecodingError) in
             var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(body: {
+            return try parser.container(body: {
                 (container: inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T in
                 do {
                     return try body(&container)

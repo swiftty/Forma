@@ -144,13 +144,13 @@ public protocol Decoder: ~Escapable {
     mutating func decodeNil() throws(DecodingError) -> Bool
 
     @_lifetime(self: copy self)
-    mutating func decode<Key: CodingKey, T: ~Copyable>(
+    mutating func container<Key: CodingKey, T: ~Copyable>(
         keyedBy type: Key.Type,
         body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
     ) throws(DecodingError) -> T
 
     @_lifetime(self: copy self)
-    mutating func decode<T: ~Copyable>(
+    mutating func container<T: ~Copyable>(
         body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) throws(DecodingError) -> T
 }
