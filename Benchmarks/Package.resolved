@@ -6,8 +6,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/ordo-one/benchmark",
       "state" : {
-        "revision" : "6b6018947c6ef2e6df2db789e87db9d9e3020855",
-        "version" : "1.40.0"
+        "revision" : "9c90d82101e327894e21fdad6e1911882edd3b93",
+        "version" : "1.43.2"
       }
     },
     {
