@@ -101,13 +101,13 @@ public protocol Encoder: ~Copyable, ~Escapable {
     mutating func encode(_ value: Data) throws(EncodingError)
 
     @_lifetime(self: copy self)
-    mutating func encode<Key: CodingKey, T: ~Copyable>(
+    mutating func container<Key: CodingKey, T: ~Copyable>(
         keyedBy type: Key.Type,
         body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
     ) throws(EncodingError) -> T
 
     @_lifetime(self: copy self)
-    mutating func encode<T: ~Copyable>(
+    mutating func container<T: ~Copyable>(
         body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
     ) throws(EncodingError) -> T
 }

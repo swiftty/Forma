@@ -3,7 +3,7 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
-        mutating func encode<Key: CodingKey, T: ~Copyable>(
+        mutating func container<Key: CodingKey, T: ~Copyable>(
             keyedBy type: Key.Type,
             body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
         ) throws(EncodingError) -> T {

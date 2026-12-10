@@ -34,7 +34,7 @@
             to encoder: inout some Encoder & ~Copyable & ~Escapable,
             with context: inout Void,
         ) throws(EncodingError) {
-            try encoder.encode { container throws(EncodingError) in
+            try encoder.container { container throws(EncodingError) in
                 try container.encode(
                     (
                         (0, .encode(value)),
@@ -301,10 +301,10 @@
         }
 
         @Test
-        func `test unkeyed encode, writes elements in order`() throws {
+        func `test container, writes elements in order`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode { container throws(EncodingError) in
+                    try generator.container { container throws(EncodingError) in
                         try container.encode(
                             (
                                 (0, .encode(1 as Int8)),
@@ -318,10 +318,10 @@
         }
 
         @Test
-        func `test unkeyed encode, writes values at their indices`() throws {
+        func `test container, writes values at their indices`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode { container throws(EncodingError) in
+                    try generator.container { container throws(EncodingError) in
                         try container.encode(
                             (
                                 (1, .encode(2 as Int8)),
@@ -334,10 +334,10 @@
         }
 
         @Test
-        func `test unkeyed encode, fills unspecified indices with null`() throws {
+        func `test container, fills unspecified indices with null`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode { container throws(EncodingError) in
+                    try generator.container { container throws(EncodingError) in
                         try container.encode(
                             (
                                 (0, .encode(1 as Int8)),
@@ -350,10 +350,10 @@
         }
 
         @Test
-        func `test unkeyed encode, writes an empty array`() throws {
+        func `test container, writes an empty array`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode { container throws(EncodingError) in
+                    try generator.container { container throws(EncodingError) in
                         try container.encode(())
                     }
                 } == "[]"
@@ -361,10 +361,10 @@
         }
 
         @Test
-        func `test unkeyed encode, nests unkeyed containers`() throws {
+        func `test container, nests unkeyed containers`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode { container throws(EncodingError) in
+                    try generator.container { container throws(EncodingError) in
                         try container.encode(
                             (
                                 (0, .encode(ContainerValue(value: 1))),
@@ -377,10 +377,10 @@
         }
 
         @Test
-        func `test unkeyed encode, updates the coding path`() throws {
+        func `test container keyedBy, updates the coding path`() throws {
             let recorder = PathRecorder()
             _ = try encoded { generator throws(EncodingError) in
-                try generator.encode { container throws(EncodingError) in
+                try generator.container { container throws(EncodingError) in
                     try container.encode(
                         (
                             (0, .encode(PathProbe(recorder: recorder))),
@@ -398,10 +398,10 @@
         }
 
         @Test
-        func `test keyed encode, writes an object`() throws {
+        func `test container keyedBy, writes an object`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
                         try container.encode(
                             (
                                 (key: .first, value: .encode(1 as Int8)),
@@ -414,10 +414,10 @@
         }
 
         @Test
-        func `test keyed encode, writes an empty object`() throws {
+        func `test container keyedBy, writes an empty object`() throws {
             #expect(
                 try encoded { generator throws(EncodingError) in
-                    try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
                         try container.encode(())
                     }
                 } == "{}"
@@ -425,10 +425,10 @@
         }
 
         @Test
-        func `test keyed encode, updates the coding path`() throws {
+        func `test container, updates the coding path`() throws {
             let recorder = PathRecorder()
             _ = try encoded { generator throws(EncodingError) in
-                try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
                     try container.encode(
                         (
                             (key: .first, value: .encode(PathProbe(recorder: recorder))),
