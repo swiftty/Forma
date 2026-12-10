@@ -177,7 +177,7 @@ private extension DecodableMacro {
                 let isOptional: Bool?
 
                 if let type = binding.typeAnnotation?.type {
-                    if let nonDecodableType = type.firstNonDecodableType {
+                    if let nonDecodableType = type.firstNonCodableType {
                         if diagnose {
                             context.diagnose(
                                 Diagnostic(
@@ -392,29 +392,7 @@ private extension DecodableMacro {
 
 // MARK: - Helpers
 
-private extension DeclSyntax {
-    func declaresType(named name: String) -> Bool {
-        if let enumDecl = self.as(EnumDeclSyntax.self) {
-            return enumDecl.name.text == name
-        }
-        if let structDecl = self.as(StructDeclSyntax.self) {
-            return structDecl.name.text == name
-        }
-        if let classDecl = self.as(ClassDeclSyntax.self) {
-            return classDecl.name.text == name
-        }
-        if let typeAlias = self.as(TypeAliasDeclSyntax.self) {
-            return typeAlias.name.text == name
-        }
-        return false
-    }
-}
-
 private extension StructDeclSyntax {
-    var inheritedTypeNames: [String] {
-        inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
-    }
-
     /// A manual conformance already provides everything the macro would add.
     var hasManualDecodableConformance: Bool {
         inheritedTypeNames.contains(where: isDecodableTypeName)
@@ -496,104 +474,9 @@ private extension TypeSyntax {
         }
         return false
     }
-
-    /// Finds a syntactically obvious non-`Decodable` type.
-    ///
-    /// The macro cannot resolve user-defined conformances, so this only reports
-    /// types that can never be decoded: function types, tuples and metatypes.
-    /// Containers are inspected recursively because their element types must
-    /// also be `Decodable`.
-    var firstNonDecodableType: TypeSyntax? {
-        if self.is(FunctionTypeSyntax.self) || self.is(MetatypeTypeSyntax.self) {
-            return self
-        }
-
-        if let tuple = self.as(TupleTypeSyntax.self) {
-            // A single unlabeled element is just a parenthesized type.
-            guard tuple.elements.count == 1,
-                let element = tuple.elements.first,
-                element.firstName == nil,
-                element.secondName == nil
-            else {
-                return self
-            }
-            return element.type.firstNonDecodableType
-        }
-
-        if let optional = self.as(OptionalTypeSyntax.self) {
-            return optional.wrappedType.firstNonDecodableType
-        }
-        if let optional = self.as(ImplicitlyUnwrappedOptionalTypeSyntax.self) {
-            return optional.wrappedType.firstNonDecodableType
-        }
-        if let array = self.as(ArrayTypeSyntax.self) {
-            return array.element.firstNonDecodableType
-        }
-        if let dictionary = self.as(DictionaryTypeSyntax.self) {
-            return dictionary.value.firstNonDecodableType
-        }
-        if let attributed = self.as(AttributedTypeSyntax.self) {
-            return attributed.baseType.firstNonDecodableType
-        }
-        if let composition = self.as(CompositionTypeSyntax.self) {
-            for element in composition.elements {
-                if let nonDecodable = element.type.firstNonDecodableType {
-                    return nonDecodable
-                }
-            }
-        }
-
-        return nil
-    }
 }
 
-private extension VariableDeclSyntax {
-    var isStatic: Bool {
-        modifiers.contains { modifier in
-            let name = modifier.name.text
-            return name == "static" || name == "class"
-        }
-    }
-}
 
-private extension PatternBindingSyntax {
-    /// `willSet` and `didSet` observers keep a property stored, while a getter
-    /// (or an implicit getter with no accessor list) makes it computed.
-    var isStoredProperty: Bool {
-        guard let accessorBlock else {
-            return true
-        }
-
-        switch accessorBlock.accessors {
-        case .getter:
-            return false
-
-        case .accessors(let accessors):
-            return accessors.allSatisfy { accessor in
-                let name = accessor.accessorSpecifier.text
-                return name == "willSet" || name == "didSet"
-            }
-        }
-    }
-}
-
-private func isDecodableTypeName(_ name: String) -> Bool {
-    name == "Decodable" || name == "FormaDecoder.Decodable" || name == "FormaDecoder::Decodable"
-}
-
-private func accessLevel(of declaration: StructDeclSyntax) -> String {
-    for modifier in declaration.modifiers {
-        switch modifier.name.text {
-        case "public", "open":
-            return "public "
-        case "package":
-            return "package "
-        default:
-            continue
-        }
-    }
-    return ""
-}
 
 // MARK: - Diagnostics
 

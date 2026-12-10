@@ -40,6 +40,15 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        mutating func encode<Context: ~Copyable & ~Escapable, T>(
+            with context: inout Context,
+            _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
+        ) throws(EncodingError) {
+            try encodeElement(key: prop.key, encode: prop.value.encode, context: &context)
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
         mutating func encode<Context: ~Copyable & ~Escapable, each T>(
             with context: inout Context,
             _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),

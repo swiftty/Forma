@@ -122,6 +122,17 @@ public protocol KeyedEncodingContainer<Key>: ~Escapable {
         with context: inout Context,
         _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError)
+
+    /// Encodes a single key/value pair.
+    ///
+    /// Swift cannot infer a single-element pack from a tuple literal, so the
+    /// pack-based requirement above cannot be called with one property. This
+    /// overload takes the element directly.
+    @_lifetime(self: copy self)
+    mutating func encode<Context: ~Copyable & ~Escapable, T>(
+        with context: inout Context,
+        _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
+    ) throws(EncodingError)
 }
 
 extension KeyedEncodingContainer where Self: ~Escapable {
@@ -156,6 +167,16 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError) {
         try inner.encode(with: &context, (repeat each props))
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func encode<Context: ~Copyable & ~Escapable, T>(
+        with context: inout Context,
+        _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
+    ) throws(EncodingError) {
+        try inner.encode(with: &context, prop)
     }
 }
 
