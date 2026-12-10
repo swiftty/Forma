@@ -1,38 +1,59 @@
-public struct DecodingError: Error, Sendable {
-    public enum Kind: Sendable {
-        case dataCorrupted
-        case typeMismatch(expectedTypeDescription: String, actualValueDescription: String)
-    }
+/// A value could not be decoded.
+///
+/// The interface follows `Swift.DecodingError`: each case carries a
+/// ``Context``. The context uses this library's ``CodingPath`` instead of an
+/// array of coding keys, and records the location of the failure in the source.
+public enum DecodingError: Error {
+    /// A value of the given type could not be decoded because it had the wrong type.
+    case typeMismatch(Any.Type, Context)
 
-    public var kind: Kind
-    public var codingPath: CodingPath
-    public var location: ErrorLocation?
+    /// A value of the given type was expected but not found.
+    case valueNotFound(Any.Type, Context)
+
+    /// A keyed value could not be found.
+    case keyNotFound(any CodingKey, Context)
+
+    /// The data is corrupted.
+    case dataCorrupted(Context)
+
+    /// The context of a decoding failure.
+    public struct Context: Sendable {
+        /// The path to the value that failed to decode, from the root.
+        public let codingPath: CodingPath
+
+        /// A human-readable description of the failure.
+        public let debugDescription: String
+
+        /// The error that caused this one, if any.
+        public let underlyingError: any Error?
+
+        /// The location in the decoded source, when known.
+        public let location: ErrorLocation?
+
+        public init(
+            codingPath: CodingPath,
+            debugDescription: String = "",
+            underlyingError: any Error? = nil,
+            location: ErrorLocation? = nil,
+        ) {
+            self.codingPath = codingPath
+            self.debugDescription = debugDescription
+            self.underlyingError = underlyingError
+            self.location = location
+        }
+    }
 }
 
 extension DecodingError {
-    public static func dataCorrupted(
-        at codingPath: CodingPath = .init(),
-        debugDescription: String? = nil,
-        sourceLocation: ErrorLocation? = nil,
-    ) -> Self {
-        .init(kind: .dataCorrupted, codingPath: codingPath, location: sourceLocation)
-    }
-
-    public static func typeMismatch(
-        expectedTypeDescription: String,
-        actualValueDescription: String,
-        at codingPath: CodingPath = .init(),
-        debugDescription: String? = nil,
-        sourceLocation: ErrorLocation? = nil,
-    ) -> Self {
-        .init(
-            kind: .typeMismatch(
-                expectedTypeDescription: expectedTypeDescription,
-                actualValueDescription: actualValueDescription,
-            ),
-            codingPath: codingPath,
-            location: sourceLocation,
-        )
+    /// The path to the value that failed to decode, from the root.
+    public var codingPath: CodingPath {
+        switch self {
+        case .typeMismatch(_, let context),
+            .valueNotFound(_, let context),
+            .keyNotFound(_, let context),
+            .dataCorrupted(let context):
+            return context.codingPath
+        }
     }
 }
 
@@ -115,6 +136,20 @@ public enum EncodingError: Error, @unchecked Sendable {
 
     extension JSONError {
         @usableFromInline
+        var debugDescription: String {
+            switch kind {
+            case .unexpectedEndOfFile:
+                return "Unexpected end of the JSON input."
+            case .unexpectedCharacter:
+                return "Unexpected character in the JSON input."
+            case .invalidType:
+                return "The JSON value has an unexpected type."
+            case .brokenJSON:
+                return "The JSON data is malformed."
+            }
+        }
+
+        @usableFromInline
         static var unexpectedEndOfFile: Self {
             JSONError(kind: .unexpectedEndOfFile)
         }
@@ -147,7 +182,7 @@ public enum EncodingError: Error, @unchecked Sendable {
     @usableFromInline
     enum _DecodingErrorTag {
         case dataCorrupted(codingPath: CodingPath = .init())
-        case typeMismatch(expectedTypeDescription: String, codingPath: CodingPath = .init())
+        case typeMismatch(expectedType: Any.Type, codingPath: CodingPath = .init())
     }
 
     @usableFromInline
@@ -160,28 +195,37 @@ public enum EncodingError: Error, @unchecked Sendable {
         } catch {
             switch tag() {
             case .dataCorrupted(let codingPath):
-                throw .dataCorrupted(at: codingPath, sourceLocation: error.location)
-
-            case .typeMismatch(let expectedTypeDescription, let codingPath):
-                switch error.kind {
-                case .invalidType:
-                    throw .typeMismatch(
-                        expectedTypeDescription: expectedTypeDescription,
-                        actualValueDescription: "invalid type",
-                        at: codingPath,
-                        sourceLocation: error.location,
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: codingPath,
+                        debugDescription: error.debugDescription,
+                        underlyingError: error,
+                        location: error.location,
                     )
+                )
 
-                case .brokenJSON, .unexpectedCharacter:
+            case .typeMismatch(let expectedType, let codingPath):
+                switch error.kind {
+                case .invalidType, .brokenJSON, .unexpectedCharacter:
                     throw .typeMismatch(
-                        expectedTypeDescription: expectedTypeDescription,
-                        actualValueDescription: "invalid type",
-                        at: codingPath,
-                        sourceLocation: error.location,
+                        expectedType,
+                        .init(
+                            codingPath: codingPath,
+                            debugDescription: error.debugDescription,
+                            underlyingError: error,
+                            location: error.location,
+                        ),
                     )
 
                 case .unexpectedEndOfFile:
-                    throw .dataCorrupted(at: codingPath, sourceLocation: error.location)
+                    throw .dataCorrupted(
+                        .init(
+                            codingPath: codingPath,
+                            debugDescription: error.debugDescription,
+                            underlyingError: error,
+                            location: error.location,
+                        )
+                    )
                 }
             }
         }

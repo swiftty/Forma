@@ -13,9 +13,11 @@
                 let string = try decode(String.self)
                 guard let data = Data(base64Encoded: string) else {
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Encountered Data is not valid Base64.",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Encountered Data is not valid Base64.",
+                            location: state.reader.location(),
+                        )
                     )
                 }
                 return data

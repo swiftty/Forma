@@ -159,9 +159,11 @@
                         var codingPath = session.codingPath
                         codingPath.append(.index(typeIndex))
                         throw .dataCorrupted(
-                            at: codingPath,
-                            debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
-                            sourceLocation: state.reader.location(),
+                            .init(
+                                codingPath: codingPath,
+                                debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
+                                location: state.reader.location(),
+                            )
                         )
                     }
                     return value

@@ -225,7 +225,7 @@
             )
             Issue.record("Expected a data corruption error")
         } catch {
-            guard case .dataCorrupted = (error as DecodingError).kind else {
+            guard case .dataCorrupted = (error as DecodingError) else {
                 Issue.record("Expected a data corruption error, received \(error)")
                 return
             }

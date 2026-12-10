@@ -97,7 +97,7 @@
                 } catch let error as DecodingError {
                     throw error
                 } catch {
-                    throw .dataCorrupted(debugDescription: "Unexpected error: \(error)")
+                    throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
                 }
             }
         }
@@ -150,11 +150,11 @@
         }
 
         func matches(_ error: DecodingError) -> Bool {
-            switch (self, error.kind) {
+            switch (self, error) {
             case (.dataCorrupted, .dataCorrupted):
                 true
             case (.typeMismatch(let expected), .typeMismatch(let actual, _)):
-                expected == actual
+                expected == "\(actual)"
             default:
                 false
             }
@@ -178,7 +178,7 @@
             } catch let error as DecodingError {
                 #expect(
                     failure.matches(error),
-                    "Expected \(failure), received \(error.kind)",
+                    "Expected \(failure), received \(error)",
                     sourceLocation: sourceLocation,
                 )
             } catch {
@@ -715,7 +715,7 @@
         keyedDecodingErrorCase(
             "type mismatch",
             input: #"{"a": 1, "b": 2}"#,
-            expecting: .typeMismatch(expected: "string"),
+            expecting: .typeMismatch(expected: "String"),
         ) { container in
             _ = try container.decode(
                 to: { (a: Int, b: String) in (a, b) },
@@ -765,7 +765,7 @@
         keyedDecodingErrorCase(
             "non-string key",
             input: #"{1: 2}"#,
-            expecting: .typeMismatch(expected: "string"),
+            expecting: .typeMismatch(expected: "String"),
         ) { container in
             _ = try container.decode(
                 to: { (a: Int) in a },
@@ -783,7 +783,7 @@
                 ((
                     .a,
                     .decode { _ throws(DecodingError) in
-                        throw .dataCorrupted(debugDescription: "custom failure")
+                        throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "custom failure"))
                     },
                 )),
             )

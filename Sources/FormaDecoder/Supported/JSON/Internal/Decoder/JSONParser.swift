@@ -145,9 +145,11 @@
                         >> .dataCorrupted(codingPath: session.codingPath)
                 else {
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Expected \(size) elements for \(type), but the array ended early.",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Expected \(size) elements for \(type), but the array ended early.",
+                            location: state.reader.location(),
+                        )
                     )
                 }
 
@@ -162,9 +164,11 @@
             }
 
             throw .dataCorrupted(
-                at: session.codingPath,
-                debugDescription: "Expected \(size) elements for \(type), but the array contains more.",
-                sourceLocation: state.reader.location(),
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "Expected \(size) elements for \(type), but the array contains more.",
+                    location: state.reader.location(),
+                )
             )
         }
 
@@ -209,7 +213,7 @@
             repeat {
                 let stringKey =
                     try state.reader.parseStringOrIdentifierValue()
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let hintKey: AnyCodingKey
                 switch keyDecodingStrategy {
@@ -230,9 +234,11 @@
 
                 guard let key = Key(codingKey: hintKey) else {
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
+                            location: state.reader.location(),
+                        )
                     )
                 }
 
@@ -266,7 +272,7 @@
             repeat {
                 let key =
                     try state.reader.parseStringOrIdentifierValue()
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 session.push(.stringKey(key))
                 defer { session.pop() }
@@ -310,7 +316,7 @@
             repeat {
                 let stringKey =
                     try state.reader.parseStringOrIdentifierValue()
-                    >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let hintKey: AnyCodingKey
                 switch keyDecodingStrategy {
@@ -331,9 +337,11 @@
 
                 guard let key = Key(codingKey: hintKey) else {
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
+                            location: state.reader.location(),
+                        )
                     )
                 }
 
@@ -354,7 +362,7 @@
         mutating func decode(_: Bool.Type) throws(DecodingError) -> Bool {
             _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
             return try state.reader.parseBool()
-                >> .typeMismatch(expectedTypeDescription: "boolean", codingPath: session.codingPath)
+                >> .typeMismatch(expectedType: Bool.self, codingPath: session.codingPath)
         }
 
         @usableFromInline
@@ -362,7 +370,7 @@
         mutating func decode(_: String.Type) throws(DecodingError) -> String {
             _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
             return try state.reader.parseStringValue()
-                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
         }
 
         @inlinable
@@ -455,9 +463,11 @@
             received: String,
         ) -> DecodingError {
             .dataCorrupted(
-                at: session.codingPath,
-                debugDescription: "Parsed JSON number <\(received)> does not fit in \(type).",
-                sourceLocation: state.reader.location(),
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "Parsed JSON number <\(received)> does not fit in \(type).",
+                    location: state.reader.location(),
+                )
             )
         }
 
@@ -470,7 +480,7 @@
 
             let result =
                 try state.reader.parseInteger(as: type)
-                >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
+                >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
             switch result {
             case .value(let value):
                 return value
@@ -481,7 +491,7 @@
                 case nil:
                     double =
                         try state.reader.parseFloatingPoint(as: Double.self)
-                        >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
+                        >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
 
                 case .infinity(let negative, let end):
                     state.reader.cursor = end
@@ -496,9 +506,11 @@
                 case .value(let double):
                     guard let integer = T(exactly: double) else {
                         throw .dataCorrupted(
-                            at: session.codingPath,
-                            debugDescription: "Invalid number: \(String(double))",
-                            sourceLocation: state.reader.location(),
+                            .init(
+                                codingPath: session.codingPath,
+                                debugDescription: "Invalid number: \(String(double))",
+                                location: state.reader.location(),
+                            )
                         )
                     }
 
@@ -506,9 +518,11 @@
                         >= Double(sign: .plus, exponent: Double.significandBitCount + 1, significand: 1)
                     {
                         throw .dataCorrupted(
-                            at: session.codingPath,
-                            debugDescription: "Invalid number: \(String(double))",
-                            sourceLocation: state.reader.location(),
+                            .init(
+                                codingPath: session.codingPath,
+                                debugDescription: "Invalid number: \(String(double))",
+                                location: state.reader.location(),
+                            )
                         )
                     }
 
@@ -560,7 +574,7 @@
 
             let result =
                 try state.reader.parseFloatingPoint(as: type)
-                >> .typeMismatch(expectedTypeDescription: "\(T.self)", codingPath: session.codingPath)
+                >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
             switch result {
             case .value(let value):
                 return value
@@ -578,8 +592,7 @@
                 return false
             }
 
-            try state.reader.parseNull()
-                >> .typeMismatch(expectedTypeDescription: "null", codingPath: session.codingPath)
+            try state.reader.parseNull() >> .dataCorrupted(codingPath: session.codingPath)
             return true
         }
     }

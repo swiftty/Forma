@@ -47,7 +47,12 @@
                 } catch let error as DecodingError {
                     throw error
                 } catch {
-                    throw .dataCorrupted(debugDescription: "Unexpected error: \(error)")
+                    throw .dataCorrupted(
+                        .init(
+                            codingPath: .init(),
+
+                            debugDescription: "Unexpected error: \(error)",)
+                    )
                 }
             }
         }
@@ -71,9 +76,9 @@
             try decode()
             Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
         } catch {
-            guard case .dataCorrupted = error.kind else {
+            guard case .dataCorrupted = error else {
                 Issue.record(
-                    "Expected a data corruption error, received \(error.kind)",
+                    "Expected a data corruption error, received \(error)",
                     sourceLocation: sourceLocation,
                 )
                 return

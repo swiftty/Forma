@@ -62,8 +62,10 @@ private func `single stored property`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value

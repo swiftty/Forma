@@ -129,7 +129,7 @@
 
                     let keyToken =
                         try state.reader.parseStringOrIdentifierRange()
-                        >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                        >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                     // Fast path: unescaped keys under the default strategy can be
                     // compared against the property keys as raw bytes, without
@@ -145,7 +145,7 @@
                         if isWildcard {
                             let wildcardKey =
                                 try state.reader.source.string(of: .range(range, hasEscapes: false))
-                                >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                                >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
                             wildcardComponent = .stringKey(wildcardKey)
                         }
 
@@ -183,7 +183,7 @@
 
                     let stringKey =
                         try state.reader.source.string(of: keyToken)
-                        >> .typeMismatch(expectedTypeDescription: "string", codingPath: session.codingPath)
+                        >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                     let hintKey: AnyCodingKey
                     switch keyDecodingStrategy {
@@ -256,10 +256,12 @@
                     // for non-optional properties while producing nil for optionals.
                     guard let value = stored as? Ti else {
                         throw .dataCorrupted(
-                            at: session.codingPath.appending(.init(key: type)),
-                            debugDescription:
-                                "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
-                            sourceLocation: state.reader.location(),
+                            .init(
+                                codingPath: session.codingPath.appending(.init(key: type)),
+                                debugDescription:
+                                    "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
+                                location: state.reader.location(),
+                            )
                         )
                     }
                     return value

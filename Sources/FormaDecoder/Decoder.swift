@@ -549,7 +549,12 @@ extension RawRepresentable where Self: Decodable, RawValue: Decodable {
     ) throws(DecodingError) {
         let rawValue = try decoder.decode(RawValue.self, with: &context)
         guard let result = Self.init(rawValue: rawValue) else {
-            throw .dataCorrupted(debugDescription: "Invalid raw value \(rawValue) for tyoe \(Self.self)")
+            throw .dataCorrupted(
+                .init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Invalid raw value \(rawValue) for tyoe \(Self.self)",
+                )
+            )
         }
 
         self = result
