@@ -37,9 +37,98 @@ extension ContainerValueEncoder where Context == Void {
             try encoder.encode(value, with: &context)
         }
     }
+
+    @inlinable
+    @inline(always)
+    public static func encode(
+        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Value
+    ) -> ContainerValueEncoder<Value, Context> {
+        return .init { encoder, _ throws(EncodingError) in
+            _ = try body(&encoder)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func encode<Element>(
+        _ value: [Element]
+    ) -> ContainerValueEncoder<[Element], Context>
+    where Element: Encodable, Element.EncodingContext == Void {
+        return .init { encoder, _ throws(EncodingError) in
+            var context: Void = ()
+            try encoder.encode(value, with: &context)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func encode<let size: Int, Element>(
+        _ value: InlineArray<size, Element>
+    ) -> ContainerValueEncoder<InlineArray<size, Element>, Context>
+    where Element: Encodable, Element.EncodingContext == Void {
+        return .init { encoder, _ throws(EncodingError) in
+            var context: Void = ()
+            try encoder.encode(value, with: &context)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func encode<K, V>(
+        _ value: [K: V]
+    ) -> ContainerValueEncoder<[K: V], Context>
+    where K: CodingKeyRepresentable, V: Encodable, V.EncodingContext == Void {
+        return .init { encoder, _ throws(EncodingError) in
+            var context: Void = ()
+            try encoder.encode(value, with: &context)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func encode<K, V>(
+        _ value: KeyValuePairs<K, V>
+    ) -> ContainerValueEncoder<KeyValuePairs<K, V>, Context>
+    where K: CodingKeyRepresentable, V: Encodable, V.EncodingContext == Void {
+        return .init { encoder, _ throws(EncodingError) in
+            var context: Void = ()
+            try encoder.encode(value, with: &context)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func container<K: CodingKey, T>(
+        keyedBy type: K.Type,
+        body: @escaping (inout AnyKeyedEncodingContainer<K>) throws(EncodingError) -> T,
+    ) -> ContainerValueEncoder<T, Context> {
+        return .init { encoder, _ throws(EncodingError) in
+            _ = try encoder.container(keyedBy: type, body: body)
+        }
+    }
+
+    @inlinable
+    @inline(always)
+    public static func container<T>(
+        body: @escaping (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
+    ) -> ContainerValueEncoder<T, Context> {
+        return .init { encoder, _ throws(EncodingError) in
+            _ = try encoder.container(body: body)
+        }
+    }
 }
 
 extension ContainerValueEncoder where Context: ~Copyable & ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public static func encode(
+        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Value
+    ) -> ContainerValueEncoder<Value, Context> {
+        return .init { encoder, context throws(EncodingError) in
+            _ = try body(&encoder, &context)
+        }
+    }
 
     @inlinable
     @inline(always)

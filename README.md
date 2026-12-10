@@ -1,7 +1,8 @@
 # FormaDecoder
 
-A JSON and JSON5 decoder for Swift. It provides a `Decodable` protocol and a `@Decodable`
-macro, with a borrowing-based design that avoids unnecessary copies.
+A JSON and JSON5 decoder and a JSON encoder for Swift. It provides `Decodable` and
+`Encodable` protocols with matching `@Decodable`, `@Encodable` and `@Codable` macros,
+with a borrowing-based design that avoids unnecessary copies.
 
 ## Installation
 
