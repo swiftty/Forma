@@ -1,9 +1,9 @@
 #if SupportJSON
     import Foundation
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
-    private struct RoundTripRecord: Forma::Encodable, Forma::Decodable, Equatable {
+    private struct RoundTripRecord: FormaCore::Encodable, FormaCore::Decodable, Equatable {
         let id: Int
         let name: String
         let isActive: Bool
@@ -24,10 +24,10 @@
         }
 
         init(
-            from decoder: inout some Forma::Decoder & ~Escapable,
+            from decoder: inout some FormaCore::Decoder & ~Escapable,
             context: inout Void,
-        ) throws(Forma::DecodingError) {
-            self = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in
+        ) throws(FormaCore::DecodingError) {
+            self = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaCore::DecodingError) in
                 try container.decode(
                     to: {
                         (id: Int, name: String, isActive: Bool, score: Double) in
@@ -44,10 +44,10 @@
         }
 
         func encode(
-            to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
+            to encoder: inout some FormaCore::Encoder & ~Copyable & ~Escapable,
             with context: inout Void,
-        ) throws(Forma::EncodingError) {
-            try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
+        ) throws(FormaCore::EncodingError) {
+            try encoder.container(keyedBy: CodingKeys.self) { container throws(FormaCore::EncodingError) in
                 try container.encode(
                     (
                         (key: .id, value: .encode(id)),
@@ -63,16 +63,16 @@
     /// Encodes `value` with `JSONEncoder` and decodes it back with `JSONDecoder`.
     private func roundTrip<T>(
         _ value: T,
-        encodeOptions: Forma::JSONEncoder.Options = .init(),
-        decodeOptions: Forma::JSONDecoder.Options = .init(),
+        encodeOptions: FormaCore::JSONEncoder.Options = .init(),
+        decodeOptions: FormaCore::JSONDecoder.Options = .init(),
     ) throws -> T
     where
-        T: Forma::Encodable & Forma::Decodable & Equatable,
+        T: FormaCore::Encodable & FormaCore::Decodable & Equatable,
         T.EncodingContext == Void,
         T.DecodingContext == Void
     {
-        let data = try Forma::JSONEncoder(options: encodeOptions).encode(value)
-        return try Forma::JSONDecoder(options: decodeOptions).decode(T.self, from: data)
+        let data = try FormaCore::JSONEncoder(options: encodeOptions).encode(value)
+        return try FormaCore::JSONDecoder(options: decodeOptions).decode(T.self, from: data)
     }
 
     @Suite

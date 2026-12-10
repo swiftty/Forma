@@ -1,4 +1,5 @@
 // swift-format-ignore-file
+import FormaCore
 
 /// Generates `Decodable` and `Encodable` conformances for a structure.
 ///
@@ -16,8 +17,8 @@
 @attached(member, names: arbitrary)
 @attached(
     extension,
-    conformances: Forma::Decodable,
-    Forma::Encodable,
+    conformances: FormaCore::Decodable,
+    FormaCore::Encodable,
     names: arbitrary
 )
 public macro Codable() =

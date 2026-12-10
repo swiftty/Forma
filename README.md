@@ -25,13 +25,25 @@ targets: [
 
 Adjust the package reference to match how you added the dependency.
 
+The `Macros` trait is enabled by default and provides the `@Decodable`,
+`@Encodable` and `@Codable` macros. Disable it when you only need the protocols:
+the macro plugin and swift-syntax are then left out of the build.
+
+```swift
+.package(
+    url: "https://github.com/swiftty/Forma.git",
+    from: "0.1.0",
+    traits: ["SupportJSON"],
+),
+```
+
 ## Quick Start
 
-Import `FormaMacros` to use the macro.
+Import `Forma` to use the macro.
 
 ```swift
 import Foundation
-import FormaMacros
+import Forma
 
 @Decodable
 struct User {

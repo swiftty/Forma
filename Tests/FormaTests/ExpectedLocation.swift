@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import Forma
+@testable import FormaCore
 
 private let errorMarker: Character = "↳"
 

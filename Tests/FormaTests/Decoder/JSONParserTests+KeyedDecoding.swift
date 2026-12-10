@@ -1,7 +1,7 @@
 #if SupportJSON
     import CoreGraphics
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum Key: String, CodingKey {
         case a

@@ -1,7 +1,7 @@
 #if SupportJSON
     import Foundation
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private struct Scalar: Encodable {
         let value: Int
@@ -19,28 +19,28 @@
 
         @Test
         func `test encode, writes a primitive`() throws {
-            let encoder = Forma::JSONEncoder()
+            let encoder = FormaCore::JSONEncoder()
             let data = try encoder.encode("a\n")
             #expect(data == Data("\"a\\n\"".utf8))
         }
 
         @Test
         func `test encode, writes an array`() throws {
-            let encoder = Forma::JSONEncoder()
+            let encoder = FormaCore::JSONEncoder()
             let data = try encoder.encode([1, 2, 3] as [Int8])
             #expect(data == Data("[1,2,3]".utf8))
         }
 
         @Test
         func `test encode, writes an encodable value`() throws {
-            let encoder = Forma::JSONEncoder()
+            let encoder = FormaCore::JSONEncoder()
             let data = try encoder.encode(Scalar(value: 42))
             #expect(data == Data("42".utf8))
         }
 
         @Test
         func `test encode, forwards the context`() throws {
-            let encoder = Forma::JSONEncoder()
+            let encoder = FormaCore::JSONEncoder()
             var context: Void = ()
             let data = try encoder.encode(Optional<Int8>.some(1), with: &context)
             #expect(data == Data("1".utf8))
@@ -48,14 +48,14 @@
 
         @Test
         func `test encode, empty output is empty Data`() throws {
-            let encoder = Forma::JSONEncoder()
+            let encoder = FormaCore::JSONEncoder()
             let data = try encoder.encode([Int8]())
             #expect(data == Data("[]".utf8))
         }
 
         @Test
         func `test encode, applies output formatting`() throws {
-            let encoder = Forma::JSONEncoder(
+            let encoder = FormaCore::JSONEncoder(
                 options: .init(outputFormatting: [.prettyPrinted, .sortedKeys])
             )
             let data = try encoder.encode(["b": 1, "a": 2] as [String: Int8])

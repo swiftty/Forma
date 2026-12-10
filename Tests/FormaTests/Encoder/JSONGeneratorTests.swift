@@ -1,7 +1,7 @@
 #if SupportJSON
     import Foundation
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private struct Scalar: Encodable {
         let value: Int
@@ -77,7 +77,7 @@
     }
 
     private func encoded(
-        options: Forma.JSONEncoder.Options = .init(),
+        options: FormaCore.JSONEncoder.Options = .init(),
         _ body: (inout JSONGenerator) throws(EncodingError) -> Void,
     ) throws -> String {
         try withGenerator(options: options) { generator in
@@ -193,7 +193,7 @@
 
         @Test
         func `test encode date, calls the custom encoder`() throws {
-            let options = Forma.JSONEncoder.Options(
+            let options = FormaCore.JSONEncoder.Options(
                 dateEncodingStrategy: .custom { date, encoder throws(EncodingError) in
                     try encoder.encode(Int(date.timeIntervalSince1970))
                 }
@@ -628,7 +628,7 @@
 
         @Test
         func `test container, applies the custom key strategy`() throws {
-            let options = Forma.JSONEncoder.Options(
+            let options = FormaCore.JSONEncoder.Options(
                 keyEncodingStrategy: .custom { path in
                     switch path.components.last {
                     case .stringKey(let value): return AnyCodingKey(stringValue: "custom_\(value)")

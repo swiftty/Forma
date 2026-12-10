@@ -1,6 +1,6 @@
 package import protocol Swift::Decodable
 package import protocol Swift::Decoder
-package import FormaMacros
+package import Forma
 
 package struct Indirect<T> {
     var value: T { values[0] }

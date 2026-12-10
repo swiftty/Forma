@@ -1,5 +1,5 @@
 import Testing
-@testable import Forma
+@testable import FormaCore
 
 @_lifetime(borrow string)
 func source(_ string: borrowing String) -> Source {

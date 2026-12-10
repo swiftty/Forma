@@ -13,11 +13,15 @@ let package = Package(
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
             name: "Forma",
-            targets: ["Forma", "FormaMacros"]
+            targets: ["Forma"]
         ),
     ],
     traits: [
-        .default(enabledTraits: ["SupportJSON"]),
+        .default(enabledTraits: [
+            "Macros",
+            "SupportJSON",
+        ]),
+        .trait(name: "Macros", description: "Codable macros"),
         .trait(name: "SupportJSON", description: "JSONDecoder support"),
     ],
     dependencies: [
@@ -30,7 +34,16 @@ let package = Package(
     targets: [
         .target(
             name: "Forma",
-            dependencies: [],
+            dependencies: [
+                "FormaCore",
+                .target(
+                    name: "FormaMacros",
+                    condition: .when(traits: ["Macros"]),
+                ),
+            ],
+        ),
+        .target(
+            name: "FormaCore",
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes")
@@ -39,8 +52,8 @@ let package = Package(
         .target(
             name: "FormaMacros",
             dependencies: [
-                "Forma",
-                "FormaMacroPlugin"
+                "FormaCore",
+                "FormaMacroPlugin",
             ]
         ),
 
@@ -61,7 +74,7 @@ let package = Package(
         // MARK: -
         .testTarget(
             name: "FormaTests",
-            dependencies: ["Forma"],
+            dependencies: ["FormaCore"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes"),
@@ -82,7 +95,6 @@ let package = Package(
             name: "FormaIntegrationTests",
             dependencies: [
                 "Forma",
-                "FormaMacros",
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),

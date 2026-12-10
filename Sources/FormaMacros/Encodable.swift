@@ -1,3 +1,5 @@
+import FormaCore
+
 /// Generates an `Encodable` conformance for a structure.
 ///
 /// The generated conformance encodes every stored instance property whose type
@@ -12,7 +14,7 @@
 ///     let name: String
 /// }
 /// ```
-@attached(extension, conformances: Forma::Encodable, names: arbitrary)
+@attached(extension, conformances: FormaCore::Encodable, names: arbitrary)
 public macro Encodable() =
     #externalMacro(
         module: "FormaMacroPlugin",

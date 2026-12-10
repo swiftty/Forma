@@ -1,7 +1,7 @@
 #if SupportJSON
     import Foundation
     import Testing
-    import Forma
+    import FormaCore
 
     private struct Meta: Decodable, Equatable {
         var tag: String

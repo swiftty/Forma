@@ -1,6 +1,6 @@
 #if SupportJSON
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum UnkeyedDecodingFailure: Sendable, CustomStringConvertible {
         case dataCorrupted

@@ -5,7 +5,7 @@
     import struct Foundation.Locale
     import struct Foundation.TimeZone
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum DateKey: String, CodingKey {
         case date

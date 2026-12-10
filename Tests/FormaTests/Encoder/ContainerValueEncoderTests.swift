@@ -1,7 +1,7 @@
 #if SupportJSON
     import Foundation
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum TestKeys: String, CodingKey {
         case first

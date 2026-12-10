@@ -1,7 +1,7 @@
 #if SupportJSON
     import struct Foundation.Data
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum DataKey: String, CodingKey {
         case payload

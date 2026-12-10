@@ -1,7 +1,7 @@
-#if SupportJSON
+#if SupportJSON && Macros
     import Foundation
     import Testing
-    @testable public import FormaMacros
+    @testable public import Forma
 
     @Decodable
     private struct MacroRecord: Equatable {

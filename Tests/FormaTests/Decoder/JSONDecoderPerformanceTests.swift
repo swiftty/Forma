@@ -1,10 +1,10 @@
 #if SupportJSON
     import Foundation
     import XCTest
-    @testable import Forma
+    @testable import FormaCore
 
     /// A record decoded by the nested-record benchmark.
-    private struct BenchmarkRecord: Forma::Decodable, Swift::Decodable {
+    private struct BenchmarkRecord: FormaCore::Decodable, Swift::Decodable {
         let id: Int
         let name: String
         let isActive: Bool
@@ -90,7 +90,7 @@
             var decodedCount = 0
 
             measure {
-                decodedCount = (try! Forma.JSONDecoder().decode([Int].self, from: data)).count
+                decodedCount = (try! FormaCore.JSONDecoder().decode([Int].self, from: data)).count
             }
 
             XCTAssertEqual(decodedCount, Self.intArrayElementCount)
@@ -101,7 +101,7 @@
             var decodedCount = 0
 
             measure {
-                decodedCount = (try! Forma.JSONDecoder().decode([String: Int].self, from: data)).values.count
+                decodedCount = (try! FormaCore.JSONDecoder().decode([String: Int].self, from: data)).values.count
             }
 
             XCTAssertEqual(decodedCount, Self.dictionaryElementCount)
@@ -116,7 +116,7 @@
             options.iterationCount = 5
 
             measure(options: options) {
-                decodedCount = (try! Forma.JSONDecoder().decode([BenchmarkRecord].self, from: data)).count
+                decodedCount = (try! FormaCore.JSONDecoder().decode([BenchmarkRecord].self, from: data)).count
             }
 
             XCTAssertEqual(decodedCount, Self.recordCount)
@@ -127,7 +127,7 @@
             var decodedCount = 0
 
             measure {
-                decodedCount = (try! Forma.JSONDecoder().decode([String].self, from: data)).count
+                decodedCount = (try! FormaCore.JSONDecoder().decode([String].self, from: data)).count
             }
 
             XCTAssertEqual(decodedCount, Self.stringElementCount)

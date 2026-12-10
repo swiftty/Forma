@@ -1,6 +1,6 @@
 #if SupportJSON
     import Testing
-    @testable import Forma
+    @testable import FormaCore
     import Foundation
 
     private func append(_ text: String, to buffer: inout JSONBuffer) {

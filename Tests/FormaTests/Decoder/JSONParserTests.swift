@@ -1,7 +1,7 @@
 #if SupportJSON
     import Testing
     import Foundation
-    @testable import Forma
+    @testable import FormaCore
 
     // MARK: - Decoded values
 

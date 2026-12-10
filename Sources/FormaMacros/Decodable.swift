@@ -1,3 +1,5 @@
+import FormaCore
+
 /// Generates a `Decodable` conformance for a structure.
 ///
 /// The generated conformance decodes every stored instance property whose type
@@ -16,7 +18,7 @@
 /// }
 /// ```
 @attached(member, names: arbitrary)
-@attached(extension, conformances: Forma::Decodable, names: arbitrary)
+@attached(extension, conformances: FormaCore::Decodable, names: arbitrary)
 public macro Decodable() =
     #externalMacro(
         module: "FormaMacroPlugin",

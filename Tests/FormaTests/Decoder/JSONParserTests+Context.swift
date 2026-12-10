@@ -1,7 +1,7 @@
 #if SupportJSON
     import Foundation
     import Testing
-    @testable import Forma
+    @testable import FormaCore
 
     private enum ContextKey: String, CodingKey {
         case a
@@ -201,7 +201,7 @@
 
     @Test
     private func `decode with context`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 10)
 
         let value = try decoder.decode(
@@ -216,7 +216,7 @@
 
     @Test
     private func `custom contextual value decoder`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 10)
 
         let value = try decoder.decode(
@@ -231,7 +231,7 @@
 
     @Test
     private func `context is mutated across nested fields`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 10)
 
         let value = try decoder.decode(
@@ -252,7 +252,7 @@
 
     @Test
     private func `nonescapable context`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = BorrowedContext(factor: 3)
 
         let value = try decoder.decode(
@@ -268,7 +268,7 @@
 
     @Test
     private func `decode array with context`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 2)
 
         let value = try decoder.decode(
@@ -290,7 +290,7 @@
     @Test
     private func `decode optional with context`() throws {
         var nullContext = ScaleContext(factor: 3)
-        let null = try Forma.JSONDecoder().decode(
+        let null = try FormaCore.JSONDecoder().decode(
             Optional<ContextualInt>.self,
             from: data("null"),
             with: &nullContext,
@@ -299,7 +299,7 @@
         #expect(nullContext.decodedCount == 0)
 
         var valueContext = ScaleContext(factor: 3)
-        let value = try Forma.JSONDecoder().decode(
+        let value = try FormaCore.JSONDecoder().decode(
             Optional<ContextualInt>.self,
             from: data("5"),
             with: &valueContext,
@@ -310,7 +310,7 @@
 
     @Test
     private func `decode unkeyed container with context`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 1)
 
         let value = try decoder.decode(
@@ -332,7 +332,7 @@
 
     @Test
     private func `missing contextual key is a data corruption error`() throws {
-        let decoder = Forma.JSONDecoder()
+        let decoder = FormaCore.JSONDecoder()
         var context = ScaleContext(factor: 1)
 
         do {
