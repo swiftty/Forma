@@ -78,6 +78,21 @@
         var isSortedKeys: Bool {
             options.pointee.outputFormatting.contains(.sortedKeys)
         }
+
+        /// Converts `key` with the configured ``JSONEncoder/Options/KeyEncodingStrategy``.
+        @usableFromInline
+        func convertedKey(_ key: some CodingKey) -> AnyCodingKey {
+            switch options.pointee.keyEncodingStrategy {
+            case .useDefaultKeys:
+                return AnyCodingKey(key)
+
+            case .convertToSnakeCase:
+                return AnyCodingKey(stringValue: key.stringValue.lowerSnakeCaseFromLowerCamelCase())
+
+            case .custom(let converter):
+                return AnyCodingKey(converter(codingPath.appending(.init(key: key))))
+            }
+        }
     }
 
     extension JSONGenerator {
@@ -136,7 +151,8 @@
 
             if session.isSortedKeys {
                 for (key, element) in value.sorted(by: {
-                    $0.key.codingKey.stringValue < $1.key.codingKey.stringValue
+                    session.convertedKey($0.key.codingKey).stringValue
+                        < session.convertedKey($1.key.codingKey).stringValue
                 }) {
                     try encodeObjectEntry(
                         key: key,
@@ -170,7 +186,7 @@
             session.writer.writeElementSeparator(initial: isInitial, prettyPrinted: session.isPrettyPrinted)
             isInitial = false
 
-            let codingKey = key.codingKey
+            let codingKey = session.convertedKey(key.codingKey)
             session.writer.writeString(codingKey.stringValue)
             session.writer.writeColon(prettyPrinted: session.isPrettyPrinted)
 
@@ -190,7 +206,8 @@
 
             if session.isSortedKeys {
                 for (key, element) in value.sorted(by: {
-                    $0.key.codingKey.stringValue < $1.key.codingKey.stringValue
+                    session.convertedKey($0.key.codingKey).stringValue
+                        < session.convertedKey($1.key.codingKey).stringValue
                 }) {
                     try encodeObjectEntry(
                         key: key,

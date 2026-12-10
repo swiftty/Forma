@@ -49,7 +49,7 @@
                     (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void
                 var entries: [(key: Key, encode: ElementEncoder)] = []
                 repeat entries.append(((each props).key, (each props).value.encode))
-                entries.sort { $0.key.stringValue < $1.key.stringValue }
+                entries.sort { session.convertedKey($0.key).stringValue < session.convertedKey($1.key).stringValue }
 
                 for entry in entries {
                     try encodeElement(key: entry.key, encode: entry.encode, context: &context)
@@ -73,10 +73,11 @@
             session.writer.writeElementSeparator(initial: isInitial, prettyPrinted: session.isPrettyPrinted)
             isInitial = false
 
-            session.writer.writeString(key.stringValue)
+            let codingKey = session.convertedKey(key)
+            session.writer.writeString(codingKey.stringValue)
             session.writer.writeColon(prettyPrinted: session.isPrettyPrinted)
 
-            session.codingPath.append(.init(key: key))
+            session.codingPath.append(.init(key: codingKey))
             defer { session.codingPath.removeLast() }
 
             // The element encoder shares the session, so the bytes it writes

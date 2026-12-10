@@ -71,6 +71,11 @@
         case second
     }
 
+    private enum SnakeKeys: String, CodingKey {
+        case oneTwo
+        case threeFour
+    }
+
     private func encoded(
         options: FormaDecoder.JSONEncoder.Options = .init(),
         _ body: (inout JSONGenerator) throws(EncodingError) -> Void,
@@ -601,6 +606,60 @@
                         )
                     }
                 } == "{\"first\":1,\"second\":2}"
+            )
+        }
+
+        @Test
+        func `test container, converts keys to snake case`() throws {
+            #expect(
+                try encoded(options: .init(keyEncodingStrategy: .convertToSnakeCase)) {
+                    generator throws(EncodingError) in
+                    try generator.container(keyedBy: SnakeKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .oneTwo, value: .encode(1 as Int8)),
+                                (key: .threeFour, value: .encode(2 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"one_two\":1,\"three_four\":2}"
+            )
+        }
+
+        @Test
+        func `test container, applies the custom key strategy`() throws {
+            let options = FormaDecoder.JSONEncoder.Options(
+                keyEncodingStrategy: .custom { path in
+                    switch path.components.last {
+                    case .stringKey(let value): return AnyCodingKey(stringValue: "custom_\(value)")
+                    case .intKey(let value): return AnyCodingKey(intValue: value)
+                    case .index(let index): return AnyCodingKey(intValue: index)
+                    case .none: return AnyCodingKey(stringValue: "custom")
+                    }
+                }
+            )
+            #expect(
+                try encoded(options: options) { generator throws(EncodingError) in
+                    try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .first, value: .encode(1 as Int8)),
+                                (key: .second, value: .encode(2 as Int8)),
+                            )
+                        )
+                    }
+                } == "{\"custom_first\":1,\"custom_second\":2}"
+            )
+        }
+
+        @Test
+        func `test encode dictionary, converts keys to snake case`() throws {
+            var context: Void = ()
+            #expect(
+                try encoded(options: .init(keyEncodingStrategy: .convertToSnakeCase)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(["oneTwo": 1] as [String: Int8], with: &context)
+                } == "{\"one_two\":1}"
             )
         }
 

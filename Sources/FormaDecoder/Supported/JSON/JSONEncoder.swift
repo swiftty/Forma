@@ -70,6 +70,37 @@
                 case custom(@Sendable (Data, inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Void)
             }
 
+            /// The values that determine how to encode a type's coding keys as JSON keys.
+            ///
+            /// > Note:
+            /// > Key encoding strategies other than ``useDefaultKeys`` may have a noticeable performance cost because those strategies may inspect and transform each key.
+            public enum KeyEncodingStrategy: Sendable {
+
+                /// Use the keys specified by each type. This is the default strategy.
+                case useDefaultKeys
+
+                /// Convert from "camelCaseKeys" to "snake_case_keys" before writing a key to JSON payload.
+                ///
+                /// Capital characters are determined by testing membership in Unicode General Categories Lu and Lt.
+                /// The conversion to lower case uses `Locale.system`, also known as the ICU "root" locale. This means the result is consistent regardless of the current user's locale and language preferences.
+                ///
+                /// Converting from camel case to snake case:
+                /// 1. Splits words at the boundary of lower-case to upper-case
+                /// 2. Inserts `_` between words
+                /// 3. Lowercases the entire string
+                /// 4. Preserves starting and ending `_`.
+                ///
+                /// For example, `oneTwoThree` becomes `one_two_three`. `_oneTwoThree_` becomes `_one_two_three_`.
+                ///
+                /// - Note: Using a key encoding strategy has a nominal performance cost, as each string key has to be converted.
+                case convertToSnakeCase
+
+                /// Provide a custom conversion to the key in the encoded JSON from the keys specified by the encoded types.
+                /// The full path to the current encoding position is provided for context (in case you need to locate this key within the payload). The returned key is used in place of the last component in the coding path before encoding.
+                /// If the result of the conversion is a duplicate key, then only one value will be present in the result.
+                case custom(@Sendable (CodingPath) -> any CodingKey)
+            }
+
             /// A value that determines the readability, size, and element order of the encoded JSON object.
             ///
             /// Defaults to `[]`.
@@ -85,14 +116,21 @@
             /// Defaults to `.base64`.
             public var dataEncodingStrategy: DataEncodingStrategy
 
+            /// A value that determines how to encode a type's coding keys as JSON keys.
+            ///
+            /// Defaults to `.useDefaultKeys`.
+            public var keyEncodingStrategy: KeyEncodingStrategy
+
             public init(
                 outputFormatting: OutputFormatting = [],
                 dateEncodingStrategy: DateEncodingStrategy = .deferredToDate,
                 dataEncodingStrategy: DataEncodingStrategy = .base64,
+                keyEncodingStrategy: KeyEncodingStrategy = .useDefaultKeys,
             ) {
                 self.outputFormatting = outputFormatting
                 self.dateEncodingStrategy = dateEncodingStrategy
                 self.dataEncodingStrategy = dataEncodingStrategy
+                self.keyEncodingStrategy = keyEncodingStrategy
             }
         }
 
