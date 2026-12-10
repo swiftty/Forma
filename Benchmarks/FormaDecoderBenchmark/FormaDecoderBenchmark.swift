@@ -18,7 +18,7 @@ private struct BenchmarkRecord: FormaDecoder::Decodable, Swift::Decodable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.decode(keyedBy: CodingKeys.self) { container throws(DecodingError) in
+        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
             try container.decode(
                 to: BenchmarkRecord.init,
                 (
