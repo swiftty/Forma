@@ -25,6 +25,13 @@
 
     @usableFromInline
     struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+
+        @inlinable
+        @inline(always)
+        var codingPath: CodingPath {
+            session.codingPath
+        }
+
         @usableFromInline
         let session: JSONGenerator.Session
 

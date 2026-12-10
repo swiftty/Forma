@@ -67,7 +67,8 @@
     @usableFromInline
     struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
 
-        @usableFromInline
+        @inlinable
+        @inline(always)
         var codingPath: CodingPath {
             session.codingPath
         }
@@ -366,7 +367,7 @@
 
             session.cursor = state.reader.cursor
             var payload = AnyKeyedDecodingContainer<Key>(
-                DeferredKeyedDecodingContainer(
+                DeferredJSONKeyedDecodingContainer(
                     span: span,
                     session: session,
                     values: values,
@@ -383,9 +384,10 @@
     /// decoded, giving the selected case the same decoding interface as a
     /// regular container while the values are replayed from the original bytes.
     @usableFromInline
-    struct DeferredKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+    struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
 
-        @usableFromInline
+        @inlinable
+        @inline(always)
         var codingPath: CodingPath {
             session.codingPath
         }

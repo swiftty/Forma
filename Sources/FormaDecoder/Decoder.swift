@@ -336,6 +336,8 @@ extension KeyedDecodingContainer where Self: ~Escapable {
 
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
 
+    @inlinable
+    @inline(always)
     public var codingPath: CodingPath {
         inner.codingPath
     }
@@ -409,6 +411,9 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
 }
 
 public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
     public var codingPath: CodingPath {
         inner.codingPath
     }

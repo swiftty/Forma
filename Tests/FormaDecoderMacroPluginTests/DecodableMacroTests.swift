@@ -304,7 +304,7 @@ private func `nested structure`() {
                             _storage._$child = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Child.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -382,7 +382,7 @@ private func `nested structure`() {
                             _storage._$other = try Self.__macro_local_15PropertyStoragefMu0_Helpers.decode(&decoder, _$otherType.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -492,7 +492,7 @@ private func `nested structure`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu1_Helpers.decode(&decoder, _$valueType.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -965,7 +965,7 @@ private func `properties without a type annotation infer their type`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, _$FieldWitness._$value.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in

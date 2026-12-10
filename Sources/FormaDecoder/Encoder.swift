@@ -117,6 +117,8 @@ public protocol Encoder: ~Copyable, ~Escapable {
 public protocol KeyedEncodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func encode<Context: ~Copyable & ~Escapable, each T>(
         with context: inout Context,
@@ -149,6 +151,12 @@ extension KeyedEncodingContainer where Self: ~Escapable {
 }
 
 public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any KeyedEncodingContainer<Key> & ~Escapable
@@ -184,6 +192,8 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
 
 public protocol UnkeyedEncodingContainer: ~Escapable {
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func encode<Context: ~Copyable & ~Escapable, each T>(
         with context: inout Context,
@@ -205,6 +215,12 @@ extension UnkeyedEncodingContainer where Self: ~Escapable {
 }
 
 public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any UnkeyedEncodingContainer & ~Escapable
