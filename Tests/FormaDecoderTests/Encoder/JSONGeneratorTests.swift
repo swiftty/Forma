@@ -209,6 +209,35 @@
         }
 
         @Test
+        func `test encode data, uses the configured strategy`() throws {
+            let data = Data([1, 2, 3])
+
+            #expect(
+                try encoded(options: .init(dataEncodingStrategy: .deferredToData)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "[1,2,3]"
+            )
+            #expect(
+                try encoded(options: .init(dataEncodingStrategy: .base64)) {
+                    generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "\"AQID\""
+            )
+            #expect(
+                try encoded(
+                    options: .init(
+                        dataEncodingStrategy: .custom { data, encoder throws(EncodingError) in
+                            try encoder.encode(data.count)
+                        }
+                    )
+                ) { generator throws(EncodingError) in
+                    try generator.encode(data)
+                } == "3"
+            )
+        }
+
+        @Test
         func `test encode encodable, forwards to the value`() throws {
             var context: Void = ()
             #expect(

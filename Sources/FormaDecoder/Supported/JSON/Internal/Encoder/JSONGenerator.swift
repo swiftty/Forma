@@ -335,11 +335,21 @@
             }
         }
 
-        /// Encodes `value` as a Base64 string, matching the default ``JSONDecoder``
-        /// data strategy.
+        /// Encodes `value` with the configured ``JSONEncoder/Options/DataEncodingStrategy``.
         @usableFromInline
         mutating func encode(_ value: Data) throws(EncodingError) {
-            session.writer.writeString(value.base64EncodedString())
+            switch session.options.pointee.dataEncodingStrategy {
+            case .deferredToData:
+                var context: Void = ()
+                try encode([UInt8](value), with: &context)
+
+            case .base64:
+                session.writer.writeString(value.base64EncodedString())
+
+            case .custom(let custom):
+                var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
+                try custom(value, &encoder)
+            }
         }
     }
 #endif

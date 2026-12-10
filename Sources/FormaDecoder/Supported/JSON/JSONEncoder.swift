@@ -55,6 +55,21 @@
                 case custom(@Sendable (Date, inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Void)
             }
 
+            /// The strategies for encoding raw data.
+            public enum DataEncodingStrategy: Sendable {
+
+                /// The strategy that encodes data using the encoding specified by the data instance itself.
+                case deferredToData
+
+                /// The strategy that encodes data using Base 64 encoding. This is the default strategy.
+                case base64
+
+                /// The strategy that encodes data using a user-defined function.
+                ///
+                /// If the closure fails to encode a value into the given encoder, the encoder will encode an empty automatic container in its place.
+                case custom(@Sendable (Data, inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Void)
+            }
+
             /// A value that determines the readability, size, and element order of the encoded JSON object.
             ///
             /// Defaults to `[]`.
@@ -65,12 +80,19 @@
             /// Defaults to `.deferredToDate`.
             public var dateEncodingStrategy: DateEncodingStrategy
 
+            /// The strategy that an encoder uses to encode raw data.
+            ///
+            /// Defaults to `.base64`.
+            public var dataEncodingStrategy: DataEncodingStrategy
+
             public init(
                 outputFormatting: OutputFormatting = [],
                 dateEncodingStrategy: DateEncodingStrategy = .deferredToDate,
+                dataEncodingStrategy: DataEncodingStrategy = .base64,
             ) {
                 self.outputFormatting = outputFormatting
                 self.dateEncodingStrategy = dateEncodingStrategy
+                self.dataEncodingStrategy = dataEncodingStrategy
             }
         }
 
