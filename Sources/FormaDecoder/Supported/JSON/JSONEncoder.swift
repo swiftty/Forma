@@ -18,19 +18,32 @@
         public consuming func encode<T: ~Copyable>(
             _ value: borrowing T
         ) throws(EncodingError) -> Data
-        where T: Decodable, T.DecodingContext == Void {
+        where T: Encodable, T.EncodingContext == Void {
             try withUnsafePointer(to: options) { options throws(EncodingError) in
-                fatalError()
+                var buffer = JSONBuffer()
+                try withUnsafeMutablePointer(to: &buffer) { buffer throws(EncodingError) in
+                    var context: Void = ()
+                    var generator = JSONGenerator(writer: JSONWriter(borrowing: buffer))
+                    try generator.encode(value, with: &context)
+                }
+
+                return buffer.finish()
             }
         }
 
         public consuming func encode<T: ~Copyable>(
             _ value: borrowing T,
-            with context: inout T.DecodingContext,
+            with context: inout T.EncodingContext,
         ) throws(EncodingError) -> Data
-        where T: Decodable {
+        where T: Encodable {
             try withUnsafePointer(to: options) { options throws(EncodingError) in
-                fatalError()
+                var buffer = JSONBuffer()
+                try withUnsafeMutablePointer(to: &buffer) { buffer throws(EncodingError) in
+                    var generator = JSONGenerator(writer: JSONWriter(borrowing: buffer))
+                    try generator.encode(value, with: &context)
+                }
+
+                return buffer.finish()
             }
         }
     }
