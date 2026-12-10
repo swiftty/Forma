@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  benchmark:
+  benchmark-decode:
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -27,14 +27,14 @@ jobs:
         run: |
           swift package --package-path Benchmarks \
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request --no-progress --quiet
+            benchmark baseline update pull_request --target FormaDecoderBenchmark --no-progress --quiet
       - name: Update main baseline
         run: |
           git checkout main
 
           swift package --package-path Benchmarks \
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update main --no-progress --quiet
+            benchmark baseline update main --target FormaDecoderBenchmark --no-progress --quiet
       - name: Compare benchmarks
         id: compare
         run: |
@@ -83,6 +83,88 @@ jobs:
             Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
 
             ## Performance comparison
+
+            ${{ steps.check.outputs.report }}
+
+            ${{ steps.compare.outputs.report }}
+
+            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+  benchmark-encode:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+      - name: Update PR baseline
+        run: |
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+            benchmark baseline update pull_request-encode --target FormaEncoderBenchmark --no-progress --quiet
+      - name: Update main baseline
+        run: |
+          git checkout main
+
+          # The target only exists on main once the PR that adds it is merged.
+          if [ -d Benchmarks/FormaEncoderBenchmark ]; then
+            swift package --package-path Benchmarks \
+              --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+              benchmark baseline update main-encode --target FormaEncoderBenchmark --no-progress --quiet
+          else
+            echo "FormaEncoderBenchmark does not exist on main yet; skipping."
+          fi
+      - name: Compare benchmarks
+        id: compare
+        run: |
+          git checkout -
+
+          swift package --package-path Benchmarks benchmark baseline compare main-encode pull_request-encode \
+            --format markdown \
+            --no-progress \
+            --quiet > benchmark-compare-encode.md \
+            || echo "No encoder baseline on main yet; it will be compared after this PR is merged." > benchmark-compare-encode.md
+
+          cat benchmark-compare-encode.md >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "report<<EOF"
+            cat benchmark-compare-encode.md
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Check regression
+        id: check
+        shell: bash
+        run: |
+          set +e
+
+          swift package --package-path Benchmarks benchmark baseline check main-encode pull_request-encode \
+            --format markdown > benchmark-check-encode.md \
+            || echo "No encoder baseline on main yet; it will be checked after this PR is merged." > benchmark-check-encode.md
+
+          cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
+
+          {
+            echo "report<<EOF"
+            cat benchmark-check-encode.md
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+          exit 0
+      - name: Prepare comment
+        id: comment
+        shell: bash
+        run: |
+          echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
+      - name: Comment on PR
+        uses: thollander/actions-comment-pull-request@v2.5.0
+        with:
+          comment_tag: performance-report-encode
+          message: |
+            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+
+            ## Encoder performance comparison
 
             ${{ steps.check.outputs.report }}
 
