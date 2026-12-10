@@ -37,5 +37,25 @@ let package = Package(
                 .plugin(name: "Lint", package: "swift-format-plugin"),
             ],
         ),
+        .executableTarget(
+            name: "FormaEncoderBenchmark",
+            dependencies: [
+                .product(name: "Benchmark", package: "benchmark"),
+                .product(name: "FormaDecoder", package: "FormaDecoder"),
+            ],
+            path: "FormaEncoderBenchmark",
+            swiftSettings: [
+                .enableUpcomingFeature("InternalImportsByDefault"),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("MemberImportVisibility"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+                .enableUpcomingFeature("ImmutableWeakCaptures"),
+                .enableUpcomingFeature("ExistentialAny"),
+            ],
+            plugins: [
+                .plugin(name: "BenchmarkPlugin", package: "benchmark"),
+                .plugin(name: "Lint", package: "swift-format-plugin"),
+            ],
+        ),
     ]
 )
