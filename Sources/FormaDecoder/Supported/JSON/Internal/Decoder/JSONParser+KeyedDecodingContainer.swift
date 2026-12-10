@@ -271,6 +271,219 @@
                 return body(repeat try cast((each props).key, &castIndex, state))
             }
         }
+
+        /// Decodes `discriminatorKey` first and replays the remaining values
+        /// afterwards.
+        ///
+        /// The object is walked once. Every value that is not the discriminator
+        /// is recorded as a byte range instead of being decoded, so the fields
+        /// selected by `body` can be decoded even when they precede the
+        /// discriminator in the input.
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
+            with context: inout Context,
+            _ type: Discriminator.Type,
+            forKey discriminatorKey: Key,
+            to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) ->
+                Result,
+        ) throws(DecodingError) -> Result
+        where Discriminator.DecodingContext == Context {
+            let session = self.session
+            var state = JSONParser.ParsingState(span: span, session: session)
+            defer { session.cursor = state.reader.cursor }
+
+            // ``Decoder/container(keyedBy:body:)`` has already consumed the
+            // opening brace of the object.
+            var values: [AnyCodingKey: Range<Cursor>] = [:]
+            var discriminator: Discriminator?
+
+            let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
+            var isInitial = true
+            while try state.reader.expectDictionaryInfix(initial: isInitial)
+                >> .dataCorrupted(codingPath: session.codingPath)
+            {
+                defer { isInitial = false }
+
+                let keyToken =
+                    try state.reader.parseStringOrIdentifierRange()
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+                let stringKey =
+                    try state.reader.source.string(of: keyToken)
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+                let hintKey: AnyCodingKey
+                switch keyDecodingStrategy {
+                case .useDefaultKeys:
+                    hintKey = AnyCodingKey(stringValue: stringKey)
+
+                case .convertFromSnakeCase:
+                    hintKey = AnyCodingKey(stringValue: stringKey.lowerCamelCaseFromSnakeCase())
+
+                case .custom(let converter):
+                    hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
+                }
+
+                try state.reader.expectDictionaryKeySeparator()
+                    >> .dataCorrupted(codingPath: session.codingPath)
+
+                let valueStart = state.reader.cursor
+                let key = hintKey.convert(to: Key.self)
+                if let key,
+                    key.stringValue == discriminatorKey.stringValue,
+                    key.intValue == discriminatorKey.intValue
+                {
+                    session.push(.init(key: hintKey))
+                    defer { session.pop() }
+
+                    var parser = JSONParser(state: state, session: session)
+                    discriminator = try parser.decode(Discriminator.self, with: &context)
+                    state = parser.state
+                } else {
+                    try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                    if key != nil {
+                        values[hintKey] = valueStart..<state.reader.cursor
+                    }
+                }
+            }
+
+            guard let discriminator else {
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: session.codingPath.appending(.init(key: discriminatorKey)),
+                        debugDescription:
+                            "Expected a value for key \(String(reflecting: discriminatorKey.stringValue)), but the key was not found.",
+                        location: state.reader.location(),
+                    )
+                )
+            }
+
+            session.cursor = state.reader.cursor
+            var payload = AnyKeyedDecodingContainer<Key>(
+                DeferredKeyedDecodingContainer(
+                    span: span,
+                    session: session,
+                    values: values,
+                    end: state.reader.cursor,
+                )
+            )
+            return try body(discriminator, &payload, &context)
+        }
+    }
+
+    /// A keyed container that decodes values recorded as byte ranges.
+    ///
+    /// ``JSONKeyedDecodingContainer`` vends it after the discriminator has been
+    /// decoded, giving the selected case the same decoding interface as a
+    /// regular container while the values are replayed from the original bytes.
+    @usableFromInline
+    struct DeferredKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+
+        @usableFromInline
+        let span: RawSpan
+
+        @usableFromInline
+        let session: JSONParser.Session
+
+        @usableFromInline
+        let values: [AnyCodingKey: Range<Cursor>]
+
+        @usableFromInline
+        let end: Cursor
+
+        @usableFromInline
+        @_lifetime(copy span)
+        init(
+            span: RawSpan,
+            session: JSONParser.Session,
+            values: [AnyCodingKey: Range<Cursor>],
+            end: Cursor,
+        ) {
+            self.span = span
+            self.session = session
+            self.values = values
+            self.end = end
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
+            with context: inout Context,
+            to body: (repeat each T) -> U,
+            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
+        ) throws(DecodingError) -> U {
+            let saved = session.cursor
+            defer { session.cursor = saved }
+            return body(repeat try _decodeValue((each props).key, (each props).value, &context))
+        }
+
+        @usableFromInline
+        func _decodeValue<Value, Context: ~Copyable & ~Escapable>(
+            _ key: Key,
+            _ decoder: ContainerValueDecoder<Value, Context>,
+            _ context: inout Context,
+        ) throws(DecodingError) -> Value {
+            let hintKey = AnyCodingKey(key)
+
+            guard let range = values[hintKey] else {
+                if Value.self == Void.self {
+                    return () as! Value
+                }
+                // A missing value still yields nil for optional properties,
+                // matching the regular keyed container.
+                if let value = (nil as Any?) as? Value {
+                    return value
+                }
+                let location = Source(span: span, isKnownUTF8: session.isKnownUTF8).location(at: end)
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: session.codingPath.appending(.init(key: hintKey)),
+                        debugDescription:
+                            "Expected a value for key \(String(reflecting: key.stringValue)), but the key was not found.",
+                        location: .init(line: location.line, column: location.column),
+                    )
+                )
+            }
+
+            let saved = session.cursor
+            defer { session.cursor = saved }
+            session.cursor = range.lowerBound
+            session.push(.init(key: hintKey))
+            defer { session.pop() }
+
+            var parser = JSONParser(state: .init(span: span, session: session), session: session)
+            let value = try decoder(&parser, with: &context)
+            guard parser.state.reader.cursor <= range.upperBound else {
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: session.codingPath,
+                        debugDescription:
+                            "The decoder for key \(String(reflecting: key.stringValue)) read past the end of its value.",
+                        location: parser.state.reader.location(),
+                    )
+                )
+            }
+            return value
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
+            with context: inout Context,
+            _ type: Discriminator.Type,
+            forKey key: Key,
+            to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) ->
+                Result,
+        ) throws(DecodingError) -> Result
+        where Discriminator.DecodingContext == Context {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "Nested discriminated decoding is not supported for a deferred container.",
+                )
+            )
+        }
     }
 
     /// Counts one element of a pack expansion.
