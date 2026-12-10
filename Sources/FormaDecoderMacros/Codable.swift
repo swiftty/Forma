@@ -1,3 +1,5 @@
+// swift-format-ignore-file
+
 /// Generates `Decodable` and `Encodable` conformances for a structure.
 ///
 /// This combines `@Decodable` and `@Encodable`: the decode side is generated
@@ -16,8 +18,6 @@
     extension,
     conformances: FormaDecoder::Decodable,
     FormaDecoder::Encodable,
-    Swift::Decodable,
-    Swift::Encodable,
     names: arbitrary
 )
 public macro Codable() =

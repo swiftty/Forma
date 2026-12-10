@@ -18,7 +18,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: DataKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: DataKey.self) { container throws(DecodingError) in
                 try container.decode(
                     to: DataAndValue.init,
                     (
@@ -58,9 +58,9 @@
             try decode()
             Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
         } catch {
-            guard case .dataCorrupted = error.kind else {
+            guard case .dataCorrupted = error else {
                 Issue.record(
-                    "Expected a data corruption error, received \(error.kind)",
+                    "Expected a data corruption error, received \(error)",
                     sourceLocation: sourceLocation,
                 )
                 return
@@ -103,11 +103,11 @@
             _ = try decodeData("123", options: .init(dataDecodingStrategy: .base64))
             Issue.record("Expected a type mismatch error")
         } catch {
-            guard case .typeMismatch(let expected, _) = error.kind else {
-                Issue.record("Expected a type mismatch error, received \(error.kind)")
+            guard case .typeMismatch(let expected, _) = error else {
+                Issue.record("Expected a type mismatch error, received \(error)")
                 return
             }
-            #expect(expected == "string")
+            #expect(expected is String.Type)
         }
     }
 
@@ -151,7 +151,12 @@
             dataDecodingStrategy: .custom { decoder throws(DecodingError) in
                 let string = try decoder.decode(String.self)
                 guard let data = Data(base64Encoded: string) else {
-                    throw DecodingError.dataCorrupted(debugDescription: "Invalid Base64: \(string)")
+                    throw DecodingError.dataCorrupted(
+                        .init(
+                            codingPath: .init(),
+                            debugDescription: "Invalid Base64: \(string)",
+                        )
+                    )
                 }
                 return data
             })
@@ -167,7 +172,14 @@
             dataDecodingStrategy: .custom { decoder throws(DecodingError) in
                 let string = try decoder.decode(String.self)
                 guard let data = Data(base64Encoded: string) else {
-                    throw DecodingError.dataCorrupted(debugDescription: "Invalid Base64: \(string)")
+                    throw
+                        DecodingError
+                        .dataCorrupted(
+                            .init(
+                                codingPath: .init(),
+                                debugDescription: "Invalid Base64: \(string)",
+                            )
+                        )
                 }
                 return data
             })

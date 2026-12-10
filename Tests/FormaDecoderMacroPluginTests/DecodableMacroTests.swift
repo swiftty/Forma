@@ -49,7 +49,7 @@ private func `single stored property`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -62,8 +62,10 @@ private func `single stored property`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
@@ -143,7 +145,7 @@ private func `multiple stored properties`() {
                             _storage._$name = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, String.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -156,15 +158,19 @@ private func `multiple stored properties`() {
                     }
                     guard let _$id = _storage._$id else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.id.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.id.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.id.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.id.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.id = _$id
                     guard let _$name = _storage._$name else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.name.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.name.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.name.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.name.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.name = _$name
@@ -298,7 +304,7 @@ private func `nested structure`() {
                             _storage._$child = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Child.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -311,8 +317,10 @@ private func `nested structure`() {
                     }
                     guard let _$child = _storage._$child else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.child.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.child.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.child.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.child.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.child = _$child
@@ -374,7 +382,7 @@ private func `nested structure`() {
                             _storage._$other = try Self.__macro_local_15PropertyStoragefMu0_Helpers.decode(&decoder, _$otherType.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -387,8 +395,10 @@ private func `nested structure`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
@@ -398,14 +408,18 @@ private func `nested structure`() {
                         self.infered = _$infered
                     } else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.infered.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.infered.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.infered.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.infered.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     guard let _$other = _storage._$other else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.other.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.other.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.other.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.other.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.other = _$other
@@ -478,7 +492,7 @@ private func `nested structure`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu1_Helpers.decode(&decoder, _$valueType.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -491,8 +505,10 @@ private func `nested structure`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
@@ -588,7 +604,7 @@ private func `computed and static properties are ignored`() {
                             _storage._$observed = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -601,15 +617,19 @@ private func `computed and static properties are ignored`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
                     guard let _$observed = _storage._$observed else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.observed.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.observed.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.observed.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.observed.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.observed = _$observed
@@ -695,7 +715,7 @@ private func `existing CodingKeys is reused`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -708,8 +728,10 @@ private func `existing CodingKeys is reused`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
@@ -813,7 +835,7 @@ private func `public structure gets a public initializer`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -826,8 +848,10 @@ private func `public structure gets a public initializer`() {
                     }
                     guard let _$value = _storage._$value else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                     self.value = _$value
@@ -941,7 +965,7 @@ private func `properties without a type annotation infer their type`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, _$FieldWitness._$value.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -958,8 +982,10 @@ private func `properties without a type annotation infer their type`() {
                         self.value = _$value
                     } else {
                         throw FormaDecoder::DecodingError.dataCorrupted(
-                            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
-                            debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            .init(
+                                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
                         )
                     }
                 }

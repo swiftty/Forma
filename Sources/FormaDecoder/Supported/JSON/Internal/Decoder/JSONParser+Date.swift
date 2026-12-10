@@ -19,9 +19,11 @@
                 let string = try decode(String.self)
                 guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Expected date string to be ISO8601-formatted.",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Expected date string to be ISO8601-formatted.",
+                            location: state.reader.location(),
+                        )
                     )
                 }
                 return date
@@ -29,10 +31,13 @@
             case .formatted(let formatter):
                 let string = try decode(String.self)
                 guard let date = formatter.date(from: string) else {
+                    let format = formatter.dateFormat ?? "custom"
                     throw .dataCorrupted(
-                        at: session.codingPath,
-                        debugDescription: "Expected date string to be \(formatter.dateFormat ?? "custom")-formatted.",
-                        sourceLocation: state.reader.location(),
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription: "Expected date string to be \(format)-formatted.",
+                            location: state.reader.location(),
+                        )
                     )
                 }
                 return date

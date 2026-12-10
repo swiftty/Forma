@@ -144,13 +144,13 @@ public protocol Decoder: ~Escapable {
     mutating func decodeNil() throws(DecodingError) -> Bool
 
     @_lifetime(self: copy self)
-    mutating func decode<Key: CodingKey, T: ~Copyable>(
+    mutating func container<Key: CodingKey, T: ~Copyable>(
         keyedBy type: Key.Type,
         body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
     ) throws(DecodingError) -> T
 
     @_lifetime(self: copy self)
-    mutating func decode<T: ~Copyable>(
+    mutating func container<T: ~Copyable>(
         body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) throws(DecodingError) -> T
 }
@@ -231,6 +231,8 @@ extension Decoder where Self: ~Escapable {
 public protocol KeyedDecodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
         with context: inout Context,
@@ -243,6 +245,22 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
     ) throws(DecodingError) -> U
+
+    /// Decodes the value at `key`, then decodes the rest of the container with
+    /// `body`.
+    ///
+    /// This is the building block for discriminated unions: the discriminator
+    /// decides which fields exist and how they are typed. The container passed
+    /// to `body` replays the remaining values, so fields may appear before the
+    /// discriminator in the source.
+    @_lifetime(self: copy self)
+    mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
+        with context: inout Context,
+        _ type: Discriminator.Type,
+        forKey key: Key,
+        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
+    ) throws(DecodingError) -> Result
+    where Discriminator.DecodingContext == Context
 }
 
 extension KeyedDecodingContainer where Self: ~Escapable {
@@ -257,9 +275,72 @@ extension KeyedDecodingContainer where Self: ~Escapable {
         var context: Void = ()
         return try decode(with: &context, to: body, (repeat each props))
     }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<T: Decodable>(
+        _ type: T.Type,
+        forKey key: Key,
+    ) throws(DecodingError) -> T
+    where T.DecodingContext == Void {
+        try decode(to: { (value: T) in value }, (key, .decode(T.self)))
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<T: Decodable, Context: ~Copyable & ~Escapable>(
+        _ type: T.Type,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(DecodingError) -> T
+    where T.DecodingContext == Context {
+        try decode(with: &context, to: { (value: T) in value }, (key, .decode(T.self)))
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<Discriminator: Decodable, Result: ~Copyable>(
+        _ type: Discriminator.Type,
+        forKey key: Key,
+        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> Result,
+    ) throws(DecodingError) -> Result
+    where Discriminator.DecodingContext == Void {
+        var context: Void = ()
+        return try decode(with: &context, type, forKey: key) {
+            discriminator, payload, _ throws(DecodingError) in
+            try body(discriminator, &payload)
+        }
+    }
+
+    /// The default implementation reports that the container cannot replay
+    /// values. Formats whose source can be re-read override it.
+    @_lifetime(self: copy self)
+    public mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
+        with context: inout Context,
+        _ type: Discriminator.Type,
+        forKey key: Key,
+        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
+    ) throws(DecodingError) -> Result
+    where Discriminator.DecodingContext == Context {
+        throw .dataCorrupted(
+            .init(
+                codingPath: codingPath,
+                debugDescription: "Discriminated decoding is not supported by \(Self.self).",
+            )
+        )
+    }
 }
 
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any KeyedDecodingContainer<Key> & ~Escapable
@@ -280,11 +361,26 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     ) throws(DecodingError) -> U {
         try inner.decode(with: &context, to: body, (repeat each props))
     }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
+        with context: inout Context,
+        _ type: Discriminator.Type,
+        forKey key: Key,
+        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
+    ) throws(DecodingError) -> Result
+    where Discriminator.DecodingContext == Context {
+        try inner.decode(with: &context, type, forKey: key, to: body)
+    }
 }
 
 // MARK: - JSONUnkeyedDecodingContainer
 
 public protocol UnkeyedDecodingContainer: ~Escapable {
+
+    var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
     mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
@@ -315,6 +411,13 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
 }
 
 public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
+
     @usableFromInline
     var inner: any UnkeyedDecodingContainer & ~Escapable
 
@@ -549,7 +652,12 @@ extension RawRepresentable where Self: Decodable, RawValue: Decodable {
     ) throws(DecodingError) {
         let rawValue = try decoder.decode(RawValue.self, with: &context)
         guard let result = Self.init(rawValue: rawValue) else {
-            throw .dataCorrupted(debugDescription: "Invalid raw value \(rawValue) for tyoe \(Self.self)")
+            throw .dataCorrupted(
+                .init(
+                    codingPath: decoder.codingPath,
+                    debugDescription: "Invalid raw value \(rawValue) for tyoe \(Self.self)",
+                )
+            )
         }
 
         self = result

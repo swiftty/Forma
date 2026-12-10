@@ -52,16 +52,18 @@
     }
 
     @Encodable
-struct MacroEncodableParent {
+    struct MacroEncodableParent {
         var child: Child
 
-        func encode(to encoder: inout some Encoder & ~Copyable & ~Escapable, with context: inout ()) throws(EncodingError) {
-                _ = try encoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::EncodingError) in
-                    try container.encode(
-                        with: &context,
-                        ((.child, .encode(self.child))),
-                    )
-                }
+        func encode(to encoder: inout some Encoder & ~Copyable & ~Escapable, with context: inout ())
+            throws(EncodingError)
+        {
+            _ = try encoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::EncodingError) in
+                try container.encode(
+                    with: &context,
+                    ((.child, .encode(self.child))),
+                )
+            }
         }
     }
 
@@ -215,7 +217,8 @@ struct MacroEncodableParent {
     @Test
     private func `codable macro round trips an empty structure`() throws {
         let data = try JSONEncoder().encode(MacroCodableMacroEmptyRecord())
-        #expect(try JSONDecoder().decode(MacroCodableMacroEmptyRecord.self, from: data) == MacroCodableMacroEmptyRecord())
+        #expect(
+            try JSONDecoder().decode(MacroCodableMacroEmptyRecord.self, from: data) == MacroCodableMacroEmptyRecord())
     }
 
     @Test

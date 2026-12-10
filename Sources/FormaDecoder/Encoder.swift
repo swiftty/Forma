@@ -101,21 +101,23 @@ public protocol Encoder: ~Copyable, ~Escapable {
     mutating func encode(_ value: Data) throws(EncodingError)
 
     @_lifetime(self: copy self)
-    mutating func container<Key: CodingKey, T: ~Copyable>(
+    mutating func container<Key: CodingKey>(
         keyedBy type: Key.Type,
-        body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
-    ) throws(EncodingError) -> T
+        body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> Void,
+    ) throws(EncodingError)
 
     @_lifetime(self: copy self)
-    mutating func container<T: ~Copyable>(
-        body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
-    ) throws(EncodingError) -> T
+    mutating func container(
+        body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
+    ) throws(EncodingError)
 }
 
 // MARK: - KeyedEncodingContainer
 
 public protocol KeyedEncodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
+
+    var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
     mutating func encode<Context: ~Copyable & ~Escapable, each T>(
@@ -149,6 +151,12 @@ extension KeyedEncodingContainer where Self: ~Escapable {
 }
 
 public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any KeyedEncodingContainer<Key> & ~Escapable
@@ -184,6 +192,8 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
 
 public protocol UnkeyedEncodingContainer: ~Escapable {
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func encode<Context: ~Copyable & ~Escapable, each T>(
         with context: inout Context,
@@ -205,6 +215,12 @@ extension UnkeyedEncodingContainer where Self: ~Escapable {
 }
 
 public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any UnkeyedEncodingContainer & ~Escapable

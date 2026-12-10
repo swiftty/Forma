@@ -1,4 +1,4 @@
-public struct ContainerValueEncoder<Value, Context: ~Copyable & ~Escapable> {
+public struct ContainerValueEncoder<Value: ~Copyable, Context: ~Copyable & ~Escapable> {
     @usableFromInline
     let encode:
         (
@@ -41,10 +41,10 @@ extension ContainerValueEncoder where Context == Void {
     @inlinable
     @inline(always)
     public static func encode(
-        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Value
-    ) -> ContainerValueEncoder<Value, Context> {
+        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable) throws(EncodingError) -> Void
+    ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, _ throws(EncodingError) in
-            _ = try body(&encoder)
+            try body(&encoder)
         }
     }
 
@@ -98,22 +98,22 @@ extension ContainerValueEncoder where Context == Void {
 
     @inlinable
     @inline(always)
-    public static func container<K: CodingKey, T>(
+    public static func container<K: CodingKey>(
         keyedBy type: K.Type,
-        body: @escaping (inout AnyKeyedEncodingContainer<K>) throws(EncodingError) -> T,
-    ) -> ContainerValueEncoder<T, Context> {
+        body: @escaping (inout AnyKeyedEncodingContainer<K>) throws(EncodingError) -> Void,
+    ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, _ throws(EncodingError) in
-            _ = try encoder.container(keyedBy: type, body: body)
+            try encoder.container(keyedBy: type, body: body)
         }
     }
 
     @inlinable
     @inline(always)
-    public static func container<T>(
-        body: @escaping (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
-    ) -> ContainerValueEncoder<T, Context> {
+    public static func container(
+        body: @escaping (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
+    ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, _ throws(EncodingError) in
-            _ = try encoder.container(body: body)
+            try encoder.container(body: body)
         }
     }
 }
@@ -123,10 +123,10 @@ extension ContainerValueEncoder where Context: ~Copyable & ~Escapable {
     @inlinable
     @inline(always)
     public static func encode(
-        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Value
-    ) -> ContainerValueEncoder<Value, Context> {
+        _ body: @escaping (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void
+    ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, context throws(EncodingError) in
-            _ = try body(&encoder, &context)
+            try body(&encoder, &context)
         }
     }
 

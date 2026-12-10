@@ -22,7 +22,7 @@
         }
 
         init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: DateKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: DateKey.self) { container throws(DecodingError) in
                 try container.decode(
                     to: DateAndValue.init,
                     (
@@ -62,9 +62,9 @@
             try decode()
             Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
         } catch {
-            guard case .dataCorrupted = error.kind else {
+            guard case .dataCorrupted = error else {
                 Issue.record(
-                    "Expected a data corruption error, received \(error.kind)",
+                    "Expected a data corruption error, received \(error)",
                     sourceLocation: sourceLocation,
                 )
                 return
@@ -150,11 +150,11 @@
             _ = try decodeDate("123", options: .init(dateDecodingStrategy: .iso8601))
             Issue.record("Expected a type mismatch error")
         } catch {
-            guard case .typeMismatch(let expected, _) = error.kind else {
-                Issue.record("Expected a type mismatch error, received \(error.kind)")
+            guard case .typeMismatch(let expected, _) = error else {
+                Issue.record("Expected a type mismatch error, received \(error)")
                 return
             }
-            #expect(expected == "string")
+            #expect(expected is String.Type)
         }
     }
 
@@ -200,7 +200,14 @@
             dateDecodingStrategy: .custom { decoder throws(DecodingError) in
                 let string = try decoder.decode(String.self)
                 guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
-                    throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
+                    throw
+                        DecodingError
+                        .dataCorrupted(
+                            .init(
+                                codingPath: .init(),
+                                debugDescription: "Invalid date: \(string)",
+                            )
+                        )
                 }
                 return date
             })
@@ -216,7 +223,14 @@
             dateDecodingStrategy: .custom { decoder throws(DecodingError) in
                 let string = try decoder.decode(String.self)
                 guard let date = try? Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse(string) else {
-                    throw DecodingError.dataCorrupted(debugDescription: "Invalid date: \(string)")
+                    throw
+                        DecodingError
+                        .dataCorrupted(
+                            .init(
+                                codingPath: .init(),
+                                debugDescription: "Invalid date: \(string)",
+                            )
+                        )
                 }
                 return date
             })

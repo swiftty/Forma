@@ -4,7 +4,7 @@
     extension JSONParser {
         @usableFromInline
         @_lifetime(self: copy self)
-        package mutating func decode<T: ~Copyable>(
+        package mutating func container<T: ~Copyable>(
             body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
         ) throws(DecodingError) -> T {
             try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
@@ -63,6 +63,11 @@
 
     @usableFromInline
     struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
+        @usableFromInline
+        var codingPath: CodingPath {
+            session.codingPath
+        }
+
         @usableFromInline
         var span: RawSpan
 
@@ -159,9 +164,11 @@
                         var codingPath = session.codingPath
                         codingPath.append(.index(typeIndex))
                         throw .dataCorrupted(
-                            at: codingPath,
-                            debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
-                            sourceLocation: state.reader.location(),
+                            .init(
+                                codingPath: codingPath,
+                                debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
+                                location: state.reader.location(),
+                            )
                         )
                     }
                     return value

@@ -54,7 +54,7 @@
             from decoder: inout some Decoder & ~Escapable,
             context: inout ScaleContext,
         ) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: ContextKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
                 try container.decode(
                     with: &context,
                     to: ContextualPair.init,
@@ -100,7 +100,7 @@
             from decoder: inout some Decoder & ~Escapable,
             context: inout ScaleContext,
         ) throws(DecodingError) {
-            self = try decoder.decode(body: { container throws(DecodingError) in
+            self = try decoder.container(body: { container throws(DecodingError) in
                 try container.decode(
                     with: &context,
                     to: ContextualUnkeyedPair.init,
@@ -126,7 +126,7 @@
             from decoder: inout some Decoder & ~Escapable,
             context: inout ScaleContext,
         ) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: ContextKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
                 try container.decode(
                     with: &context,
                     to: { (value: Int) in CustomContextualValue(value: value) },
@@ -183,7 +183,7 @@
             from decoder: inout some Decoder & ~Escapable,
             context: inout BorrowedContext,
         ) throws(DecodingError) {
-            self = try decoder.decode(keyedBy: ContextKey.self) { container throws(DecodingError) in
+            self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
                 try container.decode(
                     with: &context,
                     to: NonEscapableContextual.init(leaf:),
@@ -343,7 +343,7 @@
             )
             Issue.record("Expected a data corruption error")
         } catch {
-            guard case .dataCorrupted = (error as DecodingError).kind else {
+            guard case .dataCorrupted = (error as DecodingError) else {
                 Issue.record("Expected a data corruption error, received \(error)")
                 return
             }

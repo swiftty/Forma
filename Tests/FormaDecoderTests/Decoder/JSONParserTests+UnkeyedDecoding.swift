@@ -16,11 +16,11 @@
         }
 
         func matches(_ error: DecodingError) -> Bool {
-            switch (self, error.kind) {
+            switch (self, error) {
             case (.dataCorrupted, .dataCorrupted):
                 true
             case (.typeMismatch(let expected), .typeMismatch(let actual, _)):
-                expected == actual
+                expected == "\(actual)"
             default:
                 false
             }
@@ -56,14 +56,14 @@
         let options = JSONDecoder.Options()
         return try withUnsafePointer(to: options) { options throws(DecodingError) in
             var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(body: {
+            return try parser.container(body: {
                 (container: inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T in
                 do {
                     return try body(&container)
                 } catch let error as DecodingError {
                     throw error
                 } catch {
-                    throw .dataCorrupted(debugDescription: "Unexpected error: \(error)")
+                    throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
                 }
             })
         }
@@ -86,7 +86,7 @@
             } catch let error as DecodingError {
                 #expect(
                     failure.matches(error),
-                    "Expected \(failure), received \(error.kind)",
+                    "Expected \(failure), received \(error)",
                     sourceLocation: sourceLocation,
                 )
             } catch {

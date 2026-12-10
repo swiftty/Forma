@@ -87,7 +87,6 @@
         func `test encoder body with context`() throws {
             let value = ContainerValueEncoder<Int, Void>.encode { encoder, context throws(EncodingError) in
                 try encoder.encode(42)
-                return 0
             }
             #expect(try encoded(value) == #"{"first":42}"#)
         }

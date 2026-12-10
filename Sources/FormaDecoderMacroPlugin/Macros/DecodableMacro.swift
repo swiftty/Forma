@@ -279,7 +279,7 @@ private extension DecodableMacro {
         lines.append(contentsOf: [
             "        }",
             "    }",
-            "    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in",
+            "    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in",
             "        try container.decode(",
             "            with: &context,",
             "            to: { (_: Void) in () },",
@@ -299,8 +299,10 @@ private extension DecodableMacro {
                 lines.append(contentsOf: [
                     "    guard let \(property.storageName) = _storage.\(property.storageName) else {",
                     "        throw FormaDecoder::DecodingError.dataCorrupted(",
-                    "            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
-                    "            debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "            .init(",
+                    "                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
+                    "                debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "            )",
                     "        )",
                     "    }",
                     "    self.\(property.name) = \(property.storageName)",
@@ -314,8 +316,10 @@ private extension DecodableMacro {
                     "        self.\(property.name) = \(property.storageName)",
                     "    } else {",
                     "        throw FormaDecoder::DecodingError.dataCorrupted(",
-                    "            at: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
-                    "            debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "            .init(",
+                    "                codingPath: FormaDecoder::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
+                    "                debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
+                    "            )",
                     "        )",
                     "    }",
                 ])
@@ -475,8 +479,6 @@ private extension TypeSyntax {
         return false
     }
 }
-
-
 
 // MARK: - Diagnostics
 

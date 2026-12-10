@@ -178,15 +178,15 @@
                     sourceLocation: sourceLocation,
                 )
             } catch {
-                guard case .typeMismatch(let expected, _) = error.kind else {
+                guard case .typeMismatch(let expected, _) = error else {
                     Issue.record(
-                        "\(kind) reported \(error.kind) for \(String(reflecting: input)), expected a type mismatch",
+                        "\(kind) reported \(error) for \(String(reflecting: input)), expected a type mismatch",
                         sourceLocation: sourceLocation,
                     )
                     return
                 }
                 #expect(
-                    expected == expectedTypeDescription,
+                    "\(expected)" == expectedTypeDescription,
                     "\(kind) reported a type mismatch for \(String(reflecting: input)) with expected type \(expected), expected \(expectedTypeDescription)",
                     sourceLocation: sourceLocation,
                 )
@@ -200,9 +200,9 @@
                     sourceLocation: sourceLocation,
                 )
             } catch {
-                guard case .dataCorrupted = error.kind else {
+                guard case .dataCorrupted = error else {
                     Issue.record(
-                        "\(kind) reported \(error.kind) for \(String(reflecting: input)), expected a data corruption error",
+                        "\(kind) reported \(error) for \(String(reflecting: input)), expected a data corruption error",
                         sourceLocation: sourceLocation,
                     )
                     return
@@ -493,9 +493,9 @@
             try decode()
             Issue.record("Expected a data corruption error", sourceLocation: sourceLocation)
         } catch {
-            guard case .dataCorrupted = error.kind else {
+            guard case .dataCorrupted = error else {
                 Issue.record(
-                    "Expected a data corruption error, received \(error.kind)",
+                    "Expected a data corruption error, received \(error)",
                     sourceLocation: sourceLocation,
                 )
                 return

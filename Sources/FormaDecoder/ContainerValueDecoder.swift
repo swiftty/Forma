@@ -97,25 +97,25 @@ extension ContainerValueDecoder where Context == Void {
 
     @inlinable
     @inline(always)
-    public static func decode<K: CodingKey, T: ~Copyable>(
+    public static func container<K: CodingKey, T: ~Copyable>(
         keyedBy type: K.Type,
         body: @escaping (inout AnyKeyedDecodingContainer<K>) throws(DecodingError) -> T,
     ) -> ContainerValueDecoder<T, Context> {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
-                try decoder.decode(keyedBy: type, body: body)
+                try decoder.container(keyedBy: type, body: body)
             }
         )
     }
 
     @inlinable
     @inline(always)
-    public static func decode<T: ~Copyable>(
+    public static func container<T: ~Copyable>(
         body: @escaping (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
     ) -> ContainerValueDecoder<T, Context> {
         return .init(
             _decode: { decoder, _ throws(DecodingError) in
-                try decoder.decode(body: body)
+                try decoder.container(body: body)
             }
         )
     }
