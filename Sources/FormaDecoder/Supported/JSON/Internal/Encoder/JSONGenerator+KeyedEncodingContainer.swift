@@ -3,23 +3,22 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
-        mutating func container<Key: CodingKey, T: ~Copyable>(
+        mutating func container<Key: CodingKey>(
             keyedBy type: Key.Type,
-            body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
-        ) throws(EncodingError) -> T {
+            body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> Void,
+        ) throws(EncodingError) {
             let start = session.writer.count
             session.writer.writeObjectBeginning()
 
             var container = AnyKeyedEncodingContainer(
                 JSONKeyedEncodingContainer<Key>(session: session)
             )
-            let result = try body(&container)
+            try body(&container)
 
             session.writer.writeObjectEnd(
                 hasElements: session.writer.count > start + 1,
                 prettyPrinted: session.isPrettyPrinted,
             )
-            return result
         }
     }
 

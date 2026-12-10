@@ -3,22 +3,21 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
-        mutating func container<T: ~Copyable>(
-            body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
-        ) throws(EncodingError) -> T {
+        mutating func container(
+            body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
+        ) throws(EncodingError) {
             let start = session.writer.count
             session.writer.writeArrayBeginning()
 
             var container = AnyUnkeyedEncodingContainer(
                 JSONUnkeyedEncodingContainer(session: session)
             )
-            let result = try body(&container)
+            try body(&container)
 
             session.writer.writeArrayEnd(
                 hasElements: session.writer.count > start + 1,
                 prettyPrinted: session.isPrettyPrinted,
             )
-            return result
         }
     }
 
