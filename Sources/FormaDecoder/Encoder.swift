@@ -101,9 +101,62 @@ public protocol Encoder: ~Copyable, ~Escapable {
     mutating func encode(_ value: Data) throws(EncodingError)
 
     @_lifetime(self: copy self)
+    mutating func encode<Key: CodingKey, T: ~Copyable>(
+        keyedBy type: Key.Type,
+        body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> T,
+    ) throws(EncodingError) -> T
+
+    @_lifetime(self: copy self)
     mutating func encode<T: ~Copyable>(
         body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> T
     ) throws(EncodingError) -> T
+}
+
+// MARK: - KeyedEncodingContainer
+
+public protocol KeyedEncodingContainer<Key>: ~Escapable {
+    associatedtype Key: CodingKey
+
+    @_lifetime(self: copy self)
+    mutating func encode<Context: ~Copyable & ~Escapable, each T>(
+        with context: inout Context,
+        _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
+    ) throws(EncodingError)
+}
+
+extension KeyedEncodingContainer where Self: ~Escapable {
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func encode<each T>(
+        _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Void>))
+    ) throws(EncodingError) {
+        var context: Void = ()
+        try encode(with: &context, (repeat each props))
+    }
+}
+
+public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+
+    @usableFromInline
+    var inner: any KeyedEncodingContainer<Key> & ~Escapable
+
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
+        self.inner = container
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func encode<Context: ~Copyable & ~Escapable, each T>(
+        with context: inout Context,
+        _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
+    ) throws(EncodingError) {
+        try inner.encode(with: &context, (repeat each props))
+    }
 }
 
 // MARK: - UnkeyedEncodingContainer

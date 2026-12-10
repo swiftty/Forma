@@ -66,6 +66,11 @@
         case on = 1
     }
 
+    private enum TestKeys: String, CodingKey {
+        case first
+        case second
+    }
+
     private func encoded(_ body: (inout JSONGenerator) throws(EncodingError) -> Void) throws -> String {
         try withGenerator { generator in
             try body(&generator)
@@ -388,6 +393,54 @@
                 recorder.paths == [
                     CodingPath(components: [.index(0)]),
                     CodingPath(components: [.index(1)]),
+                ]
+            )
+        }
+
+        @Test
+        func `test keyed encode, writes an object`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(
+                            (
+                                (key: .first, value: .encode(1 as Int8)),
+                                (key: .second, value: .encode("a\n")),
+                            )
+                        )
+                    }
+                } == "{\"first\":1,\"second\":\"a\\n\"}"
+            )
+        }
+
+        @Test
+        func `test keyed encode, writes an empty object`() throws {
+            #expect(
+                try encoded { generator throws(EncodingError) in
+                    try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                        try container.encode(())
+                    }
+                } == "{}"
+            )
+        }
+
+        @Test
+        func `test keyed encode, updates the coding path`() throws {
+            let recorder = PathRecorder()
+            _ = try encoded { generator throws(EncodingError) in
+                try generator.encode(keyedBy: TestKeys.self) { container throws(EncodingError) in
+                    try container.encode(
+                        (
+                            (key: .first, value: .encode(PathProbe(recorder: recorder))),
+                            (key: .second, value: .encode(PathProbe(recorder: recorder))),
+                        )
+                    )
+                }
+            }
+            #expect(
+                recorder.paths == [
+                    CodingPath(components: [.stringKey("first")]),
+                    CodingPath(components: [.stringKey("second")]),
                 ]
             )
         }
