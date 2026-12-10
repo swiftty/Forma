@@ -4,12 +4,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "FormaDecoderBenchmarks",
+    name: "FormaBenchmarks",
     platforms: [
-        .macOS(.v27),
+        .macOS(.v27)
     ],
     dependencies: [
-        .package(path: ".."),
+        .package(name: "Forma", path: ".."),
         .package(url: "https://github.com/ordo-one/benchmark", from: "1.4.0"),
         .package(url: "https://github.com/swiftty/swift-format-plugin", from: "1.0.0"),
     ],
@@ -18,7 +18,7 @@ let package = Package(
             name: "FormaDecoderBenchmark",
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
-                .product(name: "FormaDecoder", package: "FormaDecoder"),
+                .product(name: "Forma", package: "Forma"),
             ],
             path: "FormaDecoderBenchmark",
             exclude: [
@@ -41,7 +41,7 @@ let package = Package(
             name: "FormaEncoderBenchmark",
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
-                .product(name: "FormaDecoder", package: "FormaDecoder"),
+                .product(name: "Forma", package: "Forma"),
             ],
             path: "FormaEncoderBenchmark",
             swiftSettings: [
@@ -57,5 +57,5 @@ let package = Package(
                 .plugin(name: "Lint", package: "swift-format-plugin"),
             ],
         ),
-    ]
+    ],
 )

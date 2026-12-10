@@ -82,7 +82,7 @@ jobs:
           message: |
             Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
 
-            ## Performance comparison
+            ## Decoder Performance comparison
 
             ${{ steps.check.outputs.report }}
 
