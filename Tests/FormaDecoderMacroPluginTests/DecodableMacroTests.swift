@@ -49,7 +49,7 @@ private func `single stored property`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -145,7 +145,7 @@ private func `multiple stored properties`() {
                             _storage._$name = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, String.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -604,7 +604,7 @@ private func `computed and static properties are ignored`() {
                             _storage._$observed = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -715,7 +715,7 @@ private func `existing CodingKeys is reused`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in
@@ -835,7 +835,7 @@ private func `public structure gets a public initializer`() {
                             _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Int.self, context: &context)
                         }
                     }
-                    _ = try decoder.decode(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaDecoder::DecodingError) in
                         try container.decode(
                             with: &context,
                             to: { (_: Void) in

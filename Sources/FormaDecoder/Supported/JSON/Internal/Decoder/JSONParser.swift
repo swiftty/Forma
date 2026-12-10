@@ -252,10 +252,11 @@
             return result
         }
 
+        // Note: Do not add `@_specialize` here. The Swift 6.4 optimizer
+        // (EagerSpecializer) crashes while specializing this function, so the
+        // specialization hints are intentionally omitted.
         @usableFromInline
         @_lifetime(self: copy self)
-        @_specialize(where Value == Int)
-        @_specialize(where Value == String)
         mutating func decodeStringKeyedDictionary<Value: Decodable>(
             _ valueType: Value.Type,
             with context: inout Value.DecodingContext,
