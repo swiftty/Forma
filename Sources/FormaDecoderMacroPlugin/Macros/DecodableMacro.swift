@@ -476,8 +476,6 @@ private extension TypeSyntax {
     }
 }
 
-
-
 // MARK: - Diagnostics
 
 private struct DecodableMacroDiagnostic: DiagnosticMessage {

@@ -51,8 +51,44 @@ public struct ErrorLocation: Equatable, Hashable, Sendable {
     }
 }
 
-public struct EncodingError: Error, Sendable {
+/// A value could not be encoded.
+///
+/// The interface follows `Swift.EncodingError`: an `invalidValue` case
+/// carrying the offending value and a ``Context``. The context uses this
+/// library's ``CodingPath`` instead of an array of coding keys.
+///
+/// `Error` implies `Sendable`, but the carried value is type-erased and may
+/// not be `Sendable`, hence the unchecked conformance (the value exists for
+/// diagnostics only).
+public enum EncodingError: Error, @unchecked Sendable {
+    /// A value could not be encoded.
+    ///
+    /// - Parameters:
+    ///   - value: The value that could not be encoded.
+    ///   - context: Where and why encoding failed.
+    case invalidValue(Any, Context)
 
+    /// The context of an encoding failure.
+    public struct Context: Sendable {
+        /// The path to the value that failed to encode, from the root.
+        public let codingPath: CodingPath
+
+        /// A human-readable description of the failure.
+        public let debugDescription: String
+
+        /// The error that caused this one, if any.
+        public let underlyingError: any Error?
+
+        public init(
+            codingPath: CodingPath,
+            debugDescription: String = "",
+            underlyingError: any Error? = nil,
+        ) {
+            self.codingPath = codingPath
+            self.debugDescription = debugDescription
+            self.underlyingError = underlyingError
+        }
+    }
 }
 
 #if SupportJSON
