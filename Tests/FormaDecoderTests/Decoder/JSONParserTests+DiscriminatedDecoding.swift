@@ -96,7 +96,7 @@
                     default:
                         throw .dataCorrupted(
                             .init(
-                                codingPath: .init(components: [.stringKey(CodingKeys.type.stringValue)]),
+                                codingPath: payload.codingPath.appending(.stringKey(CodingKeys.type.stringValue)),
                                 debugDescription: "Unknown shape type \(type)",
                             )
                         )

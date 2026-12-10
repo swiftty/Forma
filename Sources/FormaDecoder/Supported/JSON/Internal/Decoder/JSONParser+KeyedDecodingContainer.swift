@@ -68,6 +68,11 @@
     struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
 
         @usableFromInline
+        var codingPath: CodingPath {
+            session.codingPath
+        }
+
+        @usableFromInline
         var span: RawSpan
 
         @usableFromInline
@@ -379,6 +384,11 @@
     /// regular container while the values are replayed from the original bytes.
     @usableFromInline
     struct DeferredKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+
+        @usableFromInline
+        var codingPath: CodingPath {
+            session.codingPath
+        }
 
         @usableFromInline
         let span: RawSpan

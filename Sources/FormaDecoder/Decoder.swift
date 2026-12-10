@@ -231,6 +231,8 @@ extension Decoder where Self: ~Escapable {
 public protocol KeyedDecodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
+    var codingPath: CodingPath { get }
+
     @_lifetime(self: copy self)
     mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
         with context: inout Context,
@@ -325,7 +327,7 @@ extension KeyedDecodingContainer where Self: ~Escapable {
     where Discriminator.DecodingContext == Context {
         throw .dataCorrupted(
             .init(
-                codingPath: .init(),
+                codingPath: codingPath,
                 debugDescription: "Discriminated decoding is not supported by \(Self.self).",
             )
         )
@@ -333,6 +335,10 @@ extension KeyedDecodingContainer where Self: ~Escapable {
 }
 
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
+
+    public var codingPath: CodingPath {
+        inner.codingPath
+    }
 
     @usableFromInline
     var inner: any KeyedDecodingContainer<Key> & ~Escapable
