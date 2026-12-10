@@ -1,3 +1,4 @@
+import SwiftDiagnostics
 import SwiftSyntaxMacros
 import SwiftSyntaxMacrosTestSupport
 import SwiftSyntaxMacrosGenericTestSupport
@@ -318,6 +319,14 @@ private func `CodingKeys is not generated when Decodable is attached`() {
                 }
             }
             """,
+        diagnostics: [
+            DiagnosticSpec(
+                message: "@Decodable and @Encodable are both applied; use @Codable instead.",
+                line: 2,
+                column: 1,
+                severity: .warning,
+            )
+        ],
         macros: macros,
     )
 }

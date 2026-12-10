@@ -103,33 +103,43 @@ struct MacroEncodableParent {
         let count: Int
     }
 
-    @Decodable
-    @Encodable
-    private struct MacroCodableRecord: Equatable {
+    @Codable
+    private struct MacroCodableMacroRecord: Equatable {
         var id: Int
         let name: String
         var tags: [String]
         var note: String?
+    }
+
+    @Codable
+    private struct MacroCodableMacroEmptyRecord: Equatable {
+    }
+
+    @Codable
+    private struct MacroCodableMacroCustomKeyRecord: Equatable {
+        var value: Int
 
         private enum CodingKeys: String, CodingKey {
-            case id
-            case name
-            case tags
-            case note = "extra"
+            case value = "v"
         }
     }
 
-    @Decodable
-    @Encodable
-    private struct MacroCodableGeneratedKeysRecord: Equatable {
-        var id: Int
-        let name: String
-        var tags: [String]
+    @Codable
+    struct MacroCodableMacroParent {
+        var child: Child
     }
 
-    @Decodable
-    @Encodable
-    private struct MacroCodableEmptyRecord: Equatable {
+    extension MacroCodableMacroParent {
+        @Codable
+        struct Child {
+            var value: Int
+            var other: Other
+        }
+
+        @Codable
+        struct Other {
+            var value: Float
+        }
     }
 
     private func encodedJSON<T: Encodable>(_ value: T) throws -> String
@@ -192,26 +202,36 @@ struct MacroEncodableParent {
     }
 
     @Test
-    private func `codable macros round trip`() throws {
-        let value = MacroCodableRecord(id: 1, name: "swift", tags: ["a"], note: nil)
+    private func `codable macro round trips`() throws {
+        let value = MacroCodableMacroRecord(id: 1, name: "swift", tags: ["a", "b"], note: nil)
         let data = try JSONEncoder().encode(value)
-        #expect(try JSONDecoder().decode(MacroCodableRecord.self, from: data) == value)
+        #expect(try JSONDecoder().decode(MacroCodableMacroRecord.self, from: data) == value)
 
-        let annotated = MacroCodableRecord(id: 2, name: "swift", tags: [], note: "note")
+        let annotated = MacroCodableMacroRecord(id: 2, name: "swift", tags: [], note: "note")
         let annotatedData = try JSONEncoder().encode(annotated)
-        #expect(try JSONDecoder().decode(MacroCodableRecord.self, from: annotatedData) == annotated)
+        #expect(try JSONDecoder().decode(MacroCodableMacroRecord.self, from: annotatedData) == annotated)
     }
 
     @Test
-    private func `codable macros share generated CodingKeys`() throws {
-        let value = MacroCodableGeneratedKeysRecord(id: 1, name: "swift", tags: ["a", "b"])
+    private func `codable macro round trips an empty structure`() throws {
+        let data = try JSONEncoder().encode(MacroCodableMacroEmptyRecord())
+        #expect(try JSONDecoder().decode(MacroCodableMacroEmptyRecord.self, from: data) == MacroCodableMacroEmptyRecord())
+    }
+
+    @Test
+    private func `codable macro uses an existing CodingKeys enum`() throws {
+        let value = MacroCodableMacroCustomKeyRecord(value: 7)
         let data = try JSONEncoder().encode(value)
-        #expect(try JSONDecoder().decode(MacroCodableGeneratedKeysRecord.self, from: data) == value)
+        #expect(String(decoding: data, as: UTF8.self) == #"{"v":7}"#)
+        #expect(try JSONDecoder().decode(MacroCodableMacroCustomKeyRecord.self, from: data) == value)
     }
 
     @Test
-    private func `codable macros round trip an empty structure`() throws {
-        let data = try JSONEncoder().encode(MacroCodableEmptyRecord())
-        #expect(try JSONDecoder().decode(MacroCodableEmptyRecord.self, from: data) == MacroCodableEmptyRecord())
+    private func `codable macro round trips nested structures`() throws {
+        let value = MacroCodableMacroParent(child: .init(value: 1, other: .init(value: 2.5)))
+        let data = try JSONEncoder().encode(value)
+        let decoded = try JSONDecoder().decode(MacroCodableMacroParent.self, from: data)
+        #expect(decoded.child.value == 1)
+        #expect(decoded.child.other.value == 2.5)
     }
 #endif
