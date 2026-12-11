@@ -12,7 +12,7 @@ func expectedLocation(markedBy annotated: String) -> ErrorLocation? {
 
     let input = annotated.replacingOccurrences(of: marker, with: "")
     let cursor = annotated[..<markerRange.lowerBound].utf8.count
-    let location = Source(string: input).location(at: .zero.incremented(by: cursor))
+    let location = withSource(input) { $0.location(at: .zero.incremented(by: cursor)) }
     return ErrorLocation(line: location.line, column: location.column)
 }
 

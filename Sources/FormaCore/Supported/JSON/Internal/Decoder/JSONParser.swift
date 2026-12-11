@@ -14,9 +14,8 @@
         /// The mutable decoding progress shared with the type-erased containers.
         ///
         /// The container wrappers are stored in an existential whose inline buffer
-        /// is three words. `RawSpan` cannot live in a class, so the immutable span
-        /// stays in the container and everything that changes while decoding lives
-        /// here. A container then consists of the span (16 bytes) and this
+        /// is three words. Everything that changes while decoding lives here, so
+        /// a container consists of the source buffer (16 bytes) and this
         /// reference (8 bytes) and is stored inline instead of being boxed.
         @usableFromInline
         var session: Session
@@ -599,7 +598,7 @@
 
     extension JSONParser {
 
-        /// The span-bound reader that walks the JSON bytes.
+        /// The buffer-bound reader that walks the JSON bytes.
         ///
         /// Everything shared between copies of the parser (cursor checkpoint,
         /// coding path, options) lives in `Session`; this type carries only the
@@ -621,10 +620,10 @@
             }
 
             @usableFromInline
-            @_lifetime(copy span)
-            init(span: RawSpan, session: borrowing Session) {
+            @_lifetime(immortal)
+            init(bytes: UnsafeRawBufferPointer, session: borrowing Session) {
                 self.reader = JSONReader(
-                    source: Source(span: span, isKnownUTF8: session.isKnownUTF8),
+                    source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8),
                     cursor: session.cursor,
                 )
             }

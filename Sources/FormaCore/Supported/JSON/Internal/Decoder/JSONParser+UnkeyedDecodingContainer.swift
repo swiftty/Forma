@@ -69,7 +69,7 @@
         }
 
         @usableFromInline
-        var span: RawSpan
+        var bytes: UnsafeRawBufferPointer
 
         @usableFromInline
         var session: JSONParser.Session
@@ -77,7 +77,7 @@
         @usableFromInline
         @_lifetime(copy state)
         init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
-            self.span = state.reader.source.bytes
+            self.bytes = state.reader.source.bytes
             self.session = session
             self.session.cursor = state.reader.cursor
         }
@@ -103,7 +103,7 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
+            var state = JSONParser.ParsingState(bytes: bytes, session: session)
             defer { session.cursor = state.reader.cursor }
 
             var propertyCount = 0

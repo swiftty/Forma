@@ -74,7 +74,7 @@
         }
 
         @usableFromInline
-        var span: RawSpan
+        var bytes: UnsafeRawBufferPointer
 
         @usableFromInline
         var session: JSONParser.Session
@@ -82,7 +82,7 @@
         @usableFromInline
         @_lifetime(copy state)
         init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
-            self.span = state.reader.source.bytes
+            self.bytes = state.reader.source.bytes
             self.session = session
             self.session.cursor = state.reader.cursor
         }
@@ -97,7 +97,7 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
+            var state = JSONParser.ParsingState(bytes: bytes, session: session)
             defer { session.cursor = state.reader.cursor }
             // Property decoders stay in the pack and are selected while expanding
             // it, which avoids erasing each property to a closure. Results live in
@@ -296,7 +296,7 @@
         ) throws(DecodingError) -> Result
         where Discriminator.DecodingContext == Context {
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
+            var state = JSONParser.ParsingState(bytes: bytes, session: session)
             defer { session.cursor = state.reader.cursor }
 
             // ``Decoder/container(keyedBy:body:)`` has already consumed the
@@ -368,7 +368,7 @@
             session.cursor = state.reader.cursor
             var payload = AnyKeyedDecodingContainer<Key>(
                 DeferredJSONKeyedDecodingContainer(
-                    span: span,
+                    bytes: bytes,
                     session: session,
                     values: values,
                     end: state.reader.cursor,
@@ -393,7 +393,7 @@
         }
 
         @usableFromInline
-        let span: RawSpan
+        let bytes: UnsafeRawBufferPointer
 
         @usableFromInline
         let session: JSONParser.Session
@@ -405,14 +405,14 @@
         let end: Cursor
 
         @usableFromInline
-        @_lifetime(copy span)
+        @_lifetime(immortal)
         init(
-            span: RawSpan,
+            bytes: UnsafeRawBufferPointer,
             session: JSONParser.Session,
             values: [AnyCodingKey: Range<Cursor>],
             end: Cursor,
         ) {
-            self.span = span
+            self.bytes = bytes
             self.session = session
             self.values = values
             self.end = end
@@ -447,7 +447,7 @@
                 if let value = (nil as Any?) as? Value {
                     return value
                 }
-                let location = Source(span: span, isKnownUTF8: session.isKnownUTF8).location(at: end)
+                let location = Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8).location(at: end)
                 throw .dataCorrupted(
                     .init(
                         codingPath: session.codingPath.appending(.init(key: hintKey)),
@@ -464,7 +464,7 @@
             session.push(.init(key: hintKey))
             defer { session.pop() }
 
-            var parser = JSONParser(state: .init(span: span, session: session), session: session)
+            var parser = JSONParser(state: .init(bytes: bytes, session: session), session: session)
             let value = try decoder(&parser, with: &context)
             guard parser.state.reader.cursor <= range.upperBound else {
                 throw .dataCorrupted(

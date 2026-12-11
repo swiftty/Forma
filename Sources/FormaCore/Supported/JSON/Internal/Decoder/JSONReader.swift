@@ -12,12 +12,14 @@
 
         @_lifetime(borrow string)
         init(string: borrowing String) {
-            self.init(source: Source(string: string), cursor: .zero)
+            let bytes = string.utf8Span.span.bytes.withUnsafeBytes { $0 }
+            self.init(source: Source(bytes: bytes, isKnownUTF8: true), cursor: .zero)
         }
 
         @_lifetime(borrow data)
         init(data: borrowing Data, isKnownUTF8: Bool) {
-            self.init(source: Source(data: data, isKnownUTF8: isKnownUTF8), cursor: .zero)
+            let bytes = data.bytes.withUnsafeBytes { $0 }
+            self.init(source: Source(bytes: bytes, isKnownUTF8: isKnownUTF8), cursor: .zero)
         }
 
         @usableFromInline
