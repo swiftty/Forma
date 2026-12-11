@@ -76,11 +76,11 @@ jobs:
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: thollander/actions-comment-pull-request@v3.0.1
+        uses: $/.github/actions/actions-comment-pull-request
         with:
-          comment_tag: performance-report
+          comment-key: performance-report
           message: |
-            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
 
             ## Decoder Performance comparison
 
@@ -158,11 +158,11 @@ jobs:
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: thollander/actions-comment-pull-request@v3.0.1
+        uses: $/.github/actions/actions-comment-pull-request
         with:
-          comment_tag: performance-report-encode
+          comment-key: performance-report-encode
           message: |
-            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
 
             ## Encoder performance comparison
 
