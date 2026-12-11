@@ -13,9 +13,6 @@
             var container = AnyKeyedDecodingContainer<Key>(
                 JSONKeyedDecodingContainer(session: session)
             )
-            // The container keeps its progress in the shared `session`, so only
-            // the cursor has to be brought back to this parser.
-            defer { self.reader.cursor = session.cursor }
             return try body(&container)
         }
     }
@@ -150,7 +147,8 @@
                             wildcardComponent = .stringKey(wildcardKey)
                         }
 
-                        var valueParser = JSONParser(reader: reader, session: session)
+                        session.reader = reader
+                        var valueParser = JSONParser(session: session)
                         var erasedDecoder: any Decoder & ~Escapable = valueParser
                         var position: Int?
                         var propertyIndex = 0
@@ -212,7 +210,8 @@
                         continue
                     }
 
-                    var valueParser = JSONParser(reader: reader, session: session)
+                    session.reader = reader
+                    var valueParser = JSONParser(session: session)
                     var erasedDecoder: any Decoder & ~Escapable = valueParser
                     var position: Int?
                     var propertyIndex = 0
@@ -338,7 +337,8 @@
                     session.push(.init(key: hintKey))
                     defer { session.pop() }
 
-                    var parser = JSONParser(reader: reader, session: session)
+                    session.reader = reader
+                    var parser = JSONParser(session: session)
                     discriminator = try parser.decode(Discriminator.self, with: &context)
                     reader = parser.reader
                 } else {
@@ -453,7 +453,7 @@
             session.push(.init(key: hintKey))
             defer { session.pop() }
 
-            var parser = JSONParser(reader: session.reader, session: session)
+            var parser = JSONParser(session: session)
             let value = try decoder(&parser, with: &context)
             guard parser.reader.cursor <= range.upperBound else {
                 throw .dataCorrupted(

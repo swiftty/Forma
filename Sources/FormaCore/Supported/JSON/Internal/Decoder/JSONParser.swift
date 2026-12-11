@@ -36,8 +36,7 @@
 
         @usableFromInline
         @_lifetime(immortal)
-        init(reader: consuming JSONReader, session: Session) {
-            session.reader = reader
+        init(session: Session) {
             self.session = session
         }
     }

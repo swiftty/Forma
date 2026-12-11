@@ -12,9 +12,6 @@
             var container = AnyUnkeyedDecodingContainer(
                 JSONUnkeyedContainer(session: session)
             )
-            // See `decode(keyedBy:body:)`: the shared `session` holds all progress,
-            // so only the cursor has to be brought back to this parser.
-            defer { self.reader.cursor = session.cursor }
             return try body(&container)
         }
     }
@@ -132,7 +129,8 @@
                         continue
                     }
 
-                    var valueParser = JSONParser(reader: reader, session: session)
+                    session.reader = reader
+                    var valueParser = JSONParser(session: session)
                     var propertyIndex = 0
                     repeat try _decodePackValue(
                         (each props).value,
