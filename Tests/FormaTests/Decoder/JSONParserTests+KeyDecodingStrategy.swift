@@ -39,20 +39,22 @@
         _ body: (inout AnyKeyedDecodingContainer<Key>) throws -> T,
     ) throws(DecodingError) -> T {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.container(keyedBy: type) {
-                (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
-                do {
-                    return try body(&container)
-                } catch let error as DecodingError {
-                    throw error
-                } catch {
-                    throw .dataCorrupted(
-                        .init(
-                            codingPath: .init(),
-                            debugDescription: "Unexpected error: \(error)",
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.container(keyedBy: type) {
+                    (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
+                    do {
+                        return try body(&container)
+                    } catch let error as DecodingError {
+                        throw error
+                    } catch {
+                        throw .dataCorrupted(
+                            .init(
+                                codingPath: .init(),
+                                debugDescription: "Unexpected error: \(error)",
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -63,8 +65,10 @@
         options: JSONDecoder.Options,
     ) throws(DecodingError) -> [String: Int] {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode([String: Int].self)
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.decode([String: Int].self)
+            }
         }
     }
 

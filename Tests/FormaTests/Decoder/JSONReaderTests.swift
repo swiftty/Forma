@@ -2,10 +2,17 @@
     import Testing
     @testable import FormaCore
 
-    extension JSONReader {
-        @_lifetime(borrow string)
-        init(_ string: borrowing String) {
-            self.init(string: string)
+    /// Runs `body` while the UTF-8 bytes of `string` are valid.
+    ///
+    /// `JSONReader` is `Escapable` and does not keep its source alive, so the
+    /// reader must not outlive the string it was created from.
+    func withReader<R, E: Error>(
+        _ string: borrowing String,
+        _ body: (inout JSONReader) throws(E) -> R,
+    ) throws(E) -> R {
+        try string.utf8Span.span.bytes.withUnsafeBytes { bytes throws(E) in
+            var reader = JSONReader(source: Source(bytes: bytes, isKnownUTF8: true), cursor: .zero)
+            return try body(&reader)
         }
     }
 
@@ -16,9 +23,10 @@
                 
             """
 
-        var reader = JSONReader(input)
-        #expect(throws: JSONError.self) {
-            try reader.consumeWhitespaceAndPeek()
+        _ = withReader(input) { reader in
+            #expect(throws: JSONError.self) {
+                try reader.consumeWhitespaceAndPeek()
+            }
         }
     }
 
@@ -30,9 +38,10 @@
               }
             """
 
-        var reader = JSONReader(input)
-        let found = try reader.consumeWhitespaceAndPeek()
-        #expect(found == "{")
+        try withReader(input) { reader in
+            let found = try reader.consumeWhitespaceAndPeek()
+            #expect(found == "{")
+        }
     }
 
     @Test
@@ -44,18 +53,20 @@
               }
             """
 
-        var reader = JSONReader(input)
-        let found = try reader.consumeWhitespaceAndPeek()
-        #expect(found == "{")
+        try withReader(input) { reader in
+            let found = try reader.consumeWhitespaceAndPeek()
+            #expect(found == "{")
+        }
     }
 
     @Test
     func `test consumeWhitespace, unterminated block comment throws JSONError`() async throws {
         let input = "/* comment"
 
-        var reader = JSONReader(input)
-        #expect(throws: JSONError.self) {
-            try reader.consumeWhitespaceAndPeek()
+        _ = withReader(input) { reader in
+            #expect(throws: JSONError.self) {
+                try reader.consumeWhitespaceAndPeek()
+            }
         }
     }
 
@@ -68,10 +79,11 @@
             + "\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}"
 
         let input = whitespace + "1"
-        var reader = JSONReader(input)
-        let found = try reader.consumeWhitespaceAndPeek()
-        #expect(found == "1")
-        #expect(reader.cursor == Cursor.zero.incremented(by: whitespace.utf8.count))
+        try withReader(input) { reader in
+            let found = try reader.consumeWhitespaceAndPeek()
+            #expect(found == "1")
+            #expect(reader.cursor == Cursor.zero.incremented(by: whitespace.utf8.count))
+        }
     }
 
     @Test(arguments: ["\u{2028}", "\u{2029}"])
@@ -79,8 +91,9 @@
         _ lineTerminator: String
     ) async throws {
         let input = "// comment" + lineTerminator + "1"
-        var reader = JSONReader(input)
-        let found = try reader.consumeWhitespaceAndPeek()
-        #expect(found == "1")
+        try withReader(input) { reader in
+            let found = try reader.consumeWhitespaceAndPeek()
+            #expect(found == "1")
+        }
     }
 #endif

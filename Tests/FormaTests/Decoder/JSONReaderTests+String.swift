@@ -7,9 +7,10 @@
         sourceLocation: SourceLocation,
     ) throws -> (result: String, isEOF: Bool, cursor: Cursor) {
         do {
-            var reader = JSONReader(input)
-            let result = try reader.parseStringValue()
-            return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+            return try withReader(input) { reader in
+                let result = try reader.parseStringValue()
+                return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+            }
         } catch {
             Issue.record(error, sourceLocation: sourceLocation)
             throw error
@@ -92,21 +93,22 @@
             )
 
         case .error(let annotated):
-            var reader = JSONReader(input)
-            let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-                try reader.parseStringRange()
+            withReader(input) { reader in
+                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                    try reader.parseStringRange()
+                }
+                let cursor = reader.cursor
+                #expect(
+                    error?.location == expectedLocation(markedBy: annotated),
+                    "String reported an unexpected location for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    cursor == .zero,
+                    "String consumed input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
             }
-            let cursor = reader.cursor
-            #expect(
-                error?.location == expectedLocation(markedBy: annotated),
-                "String reported an unexpected location for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                cursor == .zero,
-                "String consumed input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
         }
     }
 
@@ -181,9 +183,10 @@
         sourceLocation: SourceLocation,
     ) throws -> (result: String, isEOF: Bool, cursor: Cursor) {
         do {
-            var reader = JSONReader(input)
-            let result = try reader.parseIdentifierValue()
-            return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+            return try withReader(input) { reader in
+                let result = try reader.parseIdentifierValue()
+                return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+            }
         } catch {
             Issue.record(error, sourceLocation: sourceLocation)
             throw error
@@ -228,20 +231,21 @@
             )
 
         case .error(let annotated):
-            var reader = JSONReader(input)
-            let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-                try reader.parseIdentifierRange()
+            withReader(input) { reader in
+                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                    try reader.parseIdentifierRange()
+                }
+                #expect(
+                    error?.location == expectedLocation(markedBy: annotated),
+                    "Identifier reported an unexpected location for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    reader.cursor == .zero,
+                    "Identifier consumed input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
             }
-            #expect(
-                error?.location == expectedLocation(markedBy: annotated),
-                "Identifier reported an unexpected location for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                reader.cursor == .zero,
-                "Identifier consumed input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
         }
     }
 

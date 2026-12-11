@@ -41,11 +41,12 @@
             #expect(json == (value ? "true" : "false"))
 
             // Whatever the writer produced must parse back as the same value.
-            var reader = JSONReader(json)
-            let parsed = try reader.parseBool()
-            let isEOF = reader.source.isEOF(reader.cursor)
-            #expect(parsed == value)
-            #expect(isEOF)
+            try withReader(json) { reader in
+                let parsed = try reader.parseBool()
+                let isEOF = reader.source.isEOF(reader.cursor)
+                #expect(parsed == value)
+                #expect(isEOF)
+            }
         }
 
         @Test

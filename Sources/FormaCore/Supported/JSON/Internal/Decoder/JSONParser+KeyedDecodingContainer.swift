@@ -8,14 +8,11 @@
             keyedBy type: Key.Type,
             body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
         ) throws(DecodingError) -> T {
-            try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var container = AnyKeyedDecodingContainer<Key>(
-                JSONKeyedDecodingContainer(state: state, session: session)
+                JSONKeyedDecodingContainer(session: session)
             )
-            // The container keeps its progress in the shared `session`, so only
-            // the cursor has to be brought back to this parser.
-            defer { self.state.reader.cursor = session.cursor }
             return try body(&container)
         }
     }
@@ -74,17 +71,12 @@
         }
 
         @usableFromInline
-        var span: RawSpan
-
-        @usableFromInline
         var session: JSONParser.Session
 
         @usableFromInline
-        @_lifetime(copy state)
-        init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
-            self.span = state.reader.source.bytes
+        @_lifetime(immortal)
+        init(session: consuming JSONParser.Session) {
             self.session = session
-            self.session.cursor = state.reader.cursor
         }
 
         @usableFromInline
@@ -97,8 +89,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
-            defer { session.cursor = state.reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
             // Property decoders stay in the pack and are selected while expanding
             // it, which avoids erasing each property to a closure. Results live in
             // a stack buffer: a keyed container is created for every object in the
@@ -128,13 +120,13 @@
                 defer { results.deinitialize() }
 
                 var isInitial = true
-                while try state.reader.expectDictionaryInfix(initial: isInitial)
+                while try reader.expectDictionaryInfix(initial: isInitial)
                     >> .dataCorrupted(codingPath: session.codingPath)
                 {
                     defer { isInitial = false }
 
                     let keyToken =
-                        try state.reader.parseStringOrIdentifierRange()
+                        try reader.parseStringOrIdentifierRange()
                         >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                     // Fast path: unescaped keys under the default strategy can be
@@ -143,19 +135,20 @@
                     // happen in a single pack expansion.
                     var separatorConsumed = false
                     if _fastPath(usesDefaultKeys), case .range(let range, false) = keyToken {
-                        try state.reader.expectDictionaryKeySeparator()
+                        try reader.expectDictionaryKeySeparator()
                             >> .dataCorrupted(codingPath: session.codingPath)
                         separatorConsumed = true
 
                         var wildcardComponent: CodingPath.Component?
                         if isWildcard {
                             let wildcardKey =
-                                try state.reader.source.string(of: .range(range, hasEscapes: false))
+                                try reader.source.string(of: .range(range, hasEscapes: false))
                                 >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
                             wildcardComponent = .stringKey(wildcardKey)
                         }
 
-                        var valueParser = JSONParser(state: state, session: session)
+                        session.reader = reader
+                        var valueParser = JSONParser(session: session)
                         var erasedDecoder: any Decoder & ~Escapable = valueParser
                         var position: Int?
                         var propertyIndex = 0
@@ -174,11 +167,11 @@
                             context: &context,
                             results: results,
                         )
-                        state = (erasedDecoder as! JSONParser).state
+                        reader = (erasedDecoder as! JSONParser).reader
 
                         if isWildcard {
                             if !wildcardConsumed {
-                                try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                                try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                             }
                             continue
                         }
@@ -188,7 +181,7 @@
                     }
 
                     let stringKey =
-                        try state.reader.source.string(of: keyToken)
+                        try reader.source.string(of: keyToken)
                         >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                     let hintKey: AnyCodingKey
@@ -206,18 +199,19 @@
                     }
 
                     if !separatorConsumed {
-                        try state.reader.expectDictionaryKeySeparator()
+                        try reader.expectDictionaryKeySeparator()
                             >> .dataCorrupted(codingPath: session.codingPath)
                     }
 
                     guard let key = hintKey.convert(to: Key.self) else {
                         session.push(.init(key: hintKey))
                         defer { session.pop() }
-                        try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                        try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                         continue
                     }
 
-                    var valueParser = JSONParser(state: state, session: session)
+                    session.reader = reader
+                    var valueParser = JSONParser(session: session)
                     var erasedDecoder: any Decoder & ~Escapable = valueParser
                     var position: Int?
                     var propertyIndex = 0
@@ -236,21 +230,21 @@
                         context: &context,
                         results: results,
                     )
-                    state = (erasedDecoder as! JSONParser).state
+                    reader = (erasedDecoder as! JSONParser).reader
 
                     if isWildcard {
                         if !wildcardConsumed {
-                            try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                            try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                         }
                     } else if position == nil {
-                        try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                        try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                     }
                 }
 
                 func cast<Ti>(
                     _ type: Key,
                     _ index: inout Int,
-                    _ state: borrowing JSONParser.ParsingState,
+                    _ reader: borrowing JSONReader,
                 ) throws(DecodingError) -> Ti {
                     let stored = results[index]
                     index += 1
@@ -266,7 +260,7 @@
                                 codingPath: session.codingPath.appending(.init(key: type)),
                                 debugDescription:
                                     "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
-                                location: state.reader.location(),
+                                location: reader.location(),
                             )
                         )
                     }
@@ -274,7 +268,7 @@
                 }
 
                 var castIndex = 0
-                return body(repeat try cast((each props).key, &castIndex, state))
+                return body(repeat try cast((each props).key, &castIndex, reader))
             }
         }
 
@@ -296,8 +290,8 @@
         ) throws(DecodingError) -> Result
         where Discriminator.DecodingContext == Context {
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
-            defer { session.cursor = state.reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
 
             // ``Decoder/container(keyedBy:body:)`` has already consumed the
             // opening brace of the object.
@@ -306,17 +300,17 @@
 
             let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
             var isInitial = true
-            while try state.reader.expectDictionaryInfix(initial: isInitial)
+            while try reader.expectDictionaryInfix(initial: isInitial)
                 >> .dataCorrupted(codingPath: session.codingPath)
             {
                 defer { isInitial = false }
 
                 let keyToken =
-                    try state.reader.parseStringOrIdentifierRange()
+                    try reader.parseStringOrIdentifierRange()
                     >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let stringKey =
-                    try state.reader.source.string(of: keyToken)
+                    try reader.source.string(of: keyToken)
                     >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let hintKey: AnyCodingKey
@@ -331,10 +325,10 @@
                     hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
                 }
 
-                try state.reader.expectDictionaryKeySeparator()
+                try reader.expectDictionaryKeySeparator()
                     >> .dataCorrupted(codingPath: session.codingPath)
 
-                let valueStart = state.reader.cursor
+                let valueStart = reader.cursor
                 let key = hintKey.convert(to: Key.self)
                 if let key,
                     key.stringValue == discriminatorKey.stringValue,
@@ -343,13 +337,14 @@
                     session.push(.init(key: hintKey))
                     defer { session.pop() }
 
-                    var parser = JSONParser(state: state, session: session)
+                    session.reader = reader
+                    var parser = JSONParser(session: session)
                     discriminator = try parser.decode(Discriminator.self, with: &context)
-                    state = parser.state
+                    reader = parser.reader
                 } else {
-                    try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                    try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                     if key != nil {
-                        values[hintKey] = valueStart..<state.reader.cursor
+                        values[hintKey] = valueStart..<reader.cursor
                     }
                 }
             }
@@ -360,18 +355,17 @@
                         codingPath: session.codingPath.appending(.init(key: discriminatorKey)),
                         debugDescription:
                             "Expected a value for key \(String(reflecting: discriminatorKey.stringValue)), but the key was not found.",
-                        location: state.reader.location(),
+                        location: reader.location(),
                     )
                 )
             }
 
-            session.cursor = state.reader.cursor
+            session.cursor = reader.cursor
             var payload = AnyKeyedDecodingContainer<Key>(
                 DeferredJSONKeyedDecodingContainer(
-                    span: span,
                     session: session,
                     values: values,
-                    end: state.reader.cursor,
+                    end: reader.cursor,
                 )
             )
             return try body(discriminator, &payload, &context)
@@ -393,9 +387,6 @@
         }
 
         @usableFromInline
-        let span: RawSpan
-
-        @usableFromInline
         let session: JSONParser.Session
 
         @usableFromInline
@@ -405,14 +396,12 @@
         let end: Cursor
 
         @usableFromInline
-        @_lifetime(copy span)
+        @_lifetime(immortal)
         init(
-            span: RawSpan,
             session: JSONParser.Session,
             values: [AnyCodingKey: Range<Cursor>],
             end: Cursor,
         ) {
-            self.span = span
             self.session = session
             self.values = values
             self.end = end
@@ -447,7 +436,7 @@
                 if let value = (nil as Any?) as? Value {
                     return value
                 }
-                let location = Source(span: span, isKnownUTF8: session.isKnownUTF8).location(at: end)
+                let location = session.reader.source.location(at: end)
                 throw .dataCorrupted(
                     .init(
                         codingPath: session.codingPath.appending(.init(key: hintKey)),
@@ -464,15 +453,15 @@
             session.push(.init(key: hintKey))
             defer { session.pop() }
 
-            var parser = JSONParser(state: .init(span: span, session: session), session: session)
+            var parser = JSONParser(session: session)
             let value = try decoder(&parser, with: &context)
-            guard parser.state.reader.cursor <= range.upperBound else {
+            guard parser.reader.cursor <= range.upperBound else {
                 throw .dataCorrupted(
                     .init(
                         codingPath: session.codingPath,
                         debugDescription:
                             "The decoder for key \(String(reflecting: key.stringValue)) read past the end of its value.",
-                        location: parser.state.reader.location(),
+                        location: parser.reader.location(),
                     )
                 )
             }
@@ -532,15 +521,15 @@
         if position == nil,
             isWildcard
                 || (key.intValue == nil
-                    && parser.state.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
+                    && parser.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
         {
             position = counter
             parser.session.push(isWildcard ? wildcardComponent! : .init(key: key))
             defer { parser.session.pop() }
-            let before = (erasedDecoder as! JSONParser).state.reader.cursor
+            let before = (erasedDecoder as! JSONParser).reader.cursor
             results[counter] = try decoder(&erasedDecoder, with: &context) as Any
             if isWildcard {
-                wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
+                wildcardConsumed = (erasedDecoder as! JSONParser).reader.cursor != before
             }
         }
         counter += 1
@@ -571,10 +560,10 @@
             position = counter
             parser.session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
             defer { parser.session.pop() }
-            let before = (erasedDecoder as! JSONParser).state.reader.cursor
+            let before = (erasedDecoder as! JSONParser).reader.cursor
             results[counter] = try decoder(&erasedDecoder, with: &context) as Any
             if isWildcard {
-                wildcardConsumed = (erasedDecoder as! JSONParser).state.reader.cursor != before
+                wildcardConsumed = (erasedDecoder as! JSONParser).reader.cursor != before
             }
         }
         counter += 1

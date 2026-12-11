@@ -2,7 +2,7 @@
     import Foundation
 
     @usableFromInline
-    struct JSONReader: ~Escapable {
+    struct JSONReader {
 
         @usableFromInline
         var source: Source
@@ -10,31 +10,10 @@
         @usableFromInline
         var cursor: Cursor
 
-        @_lifetime(borrow string)
-        init(string: borrowing String) {
-            self.init(source: Source(string: string), cursor: .zero)
-        }
-
-        @_lifetime(borrow data)
-        init(data: borrowing Data, isKnownUTF8: Bool) {
-            self.init(source: Source(data: data, isKnownUTF8: isKnownUTF8), cursor: .zero)
-        }
-
         @usableFromInline
-        @_lifetime(copy source)
         init(source: consuming Source, cursor: Cursor) {
             self.source = source
             self.cursor = cursor
-        }
-
-        @inlinable
-        @inline(always)
-        mutating func _consumeUnchecked() -> UInt8 {
-            defer {
-                cursor.increment()
-            }
-
-            return source[unchecked: cursor]
         }
 
         @inlinable

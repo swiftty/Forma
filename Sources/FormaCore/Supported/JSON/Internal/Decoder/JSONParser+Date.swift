@@ -22,7 +22,7 @@
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Expected date string to be ISO8601-formatted.",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }
@@ -36,7 +36,7 @@
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Expected date string to be \(format)-formatted.",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }

@@ -62,19 +62,20 @@
             )
 
             // Whatever the writer produced must parse back as the same value.
-            var reader = JSONReader(json)
-            let result = try reader.parseInteger(as: T.self)
-            let isEOF = reader.source.isEOF(reader.cursor)
-            #expect(
-                result == .value(value),
-                "\(T.self) failed to parse back \(String(reflecting: json))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                isEOF,
-                "\(T.self) did not reach EOF after \(String(reflecting: json))",
-                sourceLocation: sourceLocation,
-            )
+            try withReader(json) { reader in
+                let result = try reader.parseInteger(as: T.self)
+                let isEOF = reader.source.isEOF(reader.cursor)
+                #expect(
+                    result == .value(value),
+                    "\(T.self) failed to parse back \(String(reflecting: json))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    isEOF,
+                    "\(T.self) did not reach EOF after \(String(reflecting: json))",
+                    sourceLocation: sourceLocation,
+                )
+            }
         }
     }
 

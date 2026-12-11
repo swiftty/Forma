@@ -35,8 +35,10 @@
         options: JSONDecoder.Options,
     ) throws(DecodingError) -> Data {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(Data.self)
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.decode(Data.self)
+            }
         }
     }
 
@@ -45,8 +47,10 @@
         options: JSONDecoder.Options,
     ) throws(DecodingError) -> DataAndValue {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(DataAndValue.self)
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.decode(DataAndValue.self)
+            }
         }
     }
 

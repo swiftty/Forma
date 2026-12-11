@@ -7,14 +7,11 @@
         package mutating func container<T: ~Copyable>(
             body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
         ) throws(DecodingError) -> T {
-            try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var container = AnyUnkeyedDecodingContainer(
-                JSONUnkeyedContainer(state: state, session: session)
+                JSONUnkeyedContainer(session: session)
             )
-            // See `decode(keyedBy:body:)`: the shared `session` holds all progress,
-            // so only the cursor has to be brought back to this parser.
-            defer { self.state.reader.cursor = session.cursor }
             return try body(&container)
         }
     }
@@ -69,17 +66,12 @@
         }
 
         @usableFromInline
-        var span: RawSpan
-
-        @usableFromInline
         var session: JSONParser.Session
 
         @usableFromInline
-        @_lifetime(copy state)
-        init(state: consuming JSONParser.ParsingState, session: consuming JSONParser.Session) {
-            self.span = state.reader.source.bytes
+        @_lifetime(immortal)
+        init(session: consuming JSONParser.Session) {
             self.session = session
-            self.session.cursor = state.reader.cursor
         }
 
         @inlinable
@@ -103,8 +95,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var state = JSONParser.ParsingState(span: span, session: session)
-            defer { session.cursor = state.reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
 
             var propertyCount = 0
             repeat propertyCount += _packElementCount((each props).index)
@@ -119,7 +111,7 @@
                 var isInitial = true
                 var index = 0
 
-                while try state.reader.expectArrayInfix(initial: isInitial)
+                while try reader.expectArrayInfix(initial: isInitial)
                     >> .dataCorrupted(codingPath: session.codingPath)
                 {
                     defer { isInitial = false }
@@ -133,11 +125,12 @@
                     repeat _updateMatch((each props).index, target: index, position: &position, counter: &matchIndex)
 
                     guard let position else {
-                        try state.reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                        try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                         continue
                     }
 
-                    var valueParser = JSONParser(state: state, session: session)
+                    session.reader = reader
+                    var valueParser = JSONParser(session: session)
                     var propertyIndex = 0
                     repeat try _decodePackValue(
                         (each props).value,
@@ -147,13 +140,13 @@
                         parser: &valueParser,
                         context: &context,
                     )
-                    state = valueParser.state
+                    reader = valueParser.reader
                 }
 
                 func cast<Ti>(
                     _ typeIndex: Int,
                     _ position: inout Int,
-                    _ state: borrowing JSONParser.ParsingState,
+                    _ reader: borrowing JSONReader,
                 ) throws(DecodingError) -> Ti {
                     let stored = results[position]
                     position += 1
@@ -167,7 +160,7 @@
                             .init(
                                 codingPath: codingPath,
                                 debugDescription: "Expected a value at index \(typeIndex), but the array ended early.",
-                                location: state.reader.location(),
+                                location: reader.location(),
                             )
                         )
                     }
@@ -175,7 +168,7 @@
                 }
 
                 var castPosition = 0
-                return try body(repeat cast((each props).index, &castPosition, state))
+                return try body(repeat cast((each props).index, &castPosition, reader))
             }
         }
     }

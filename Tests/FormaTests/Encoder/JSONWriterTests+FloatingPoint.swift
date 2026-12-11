@@ -57,40 +57,41 @@
             )
 
             // Whatever the writer produced must parse back as the same value.
-            var reader = JSONReader(json)
-            let result = try reader.parseFloatingPoint(as: T.self)
-            let isEOF = reader.source.isEOF(reader.cursor)
-            #expect(
-                isEOF,
-                "\(T.self) did not reach EOF after \(String(reflecting: json))",
-                sourceLocation: sourceLocation,
-            )
+            try withReader(json) { reader in
+                let result = try reader.parseFloatingPoint(as: T.self)
+                let isEOF = reader.source.isEOF(reader.cursor)
+                #expect(
+                    isEOF,
+                    "\(T.self) did not reach EOF after \(String(reflecting: json))",
+                    sourceLocation: sourceLocation,
+                )
 
-            switch result {
-            case .value(let parsed):
-                if value.isNaN {
-                    #expect(
-                        parsed.isNaN,
-                        "\(T.self) failed to parse back \(String(reflecting: json)) as NaN",
-                        sourceLocation: sourceLocation,
-                    )
-                } else {
-                    #expect(
-                        parsed == value,
-                        "\(T.self) failed to parse back \(String(reflecting: json))",
-                        sourceLocation: sourceLocation,
-                    )
-                    #expect(
-                        parsed.sign == value.sign,
-                        "\(T.self) lost the sign of \(String(reflecting: json))",
+                switch result {
+                case .value(let parsed):
+                    if value.isNaN {
+                        #expect(
+                            parsed.isNaN,
+                            "\(T.self) failed to parse back \(String(reflecting: json)) as NaN",
+                            sourceLocation: sourceLocation,
+                        )
+                    } else {
+                        #expect(
+                            parsed == value,
+                            "\(T.self) failed to parse back \(String(reflecting: json))",
+                            sourceLocation: sourceLocation,
+                        )
+                        #expect(
+                            parsed.sign == value.sign,
+                            "\(T.self) lost the sign of \(String(reflecting: json))",
+                            sourceLocation: sourceLocation,
+                        )
+                    }
+                case .outOfRange(let received):
+                    Issue.record(
+                        "\(T.self) reported \(String(reflecting: received)) as out of range",
                         sourceLocation: sourceLocation,
                     )
                 }
-            case .outOfRange(let received):
-                Issue.record(
-                    "\(T.self) reported \(String(reflecting: received)) as out of range",
-                    sourceLocation: sourceLocation,
-                )
             }
         }
     }

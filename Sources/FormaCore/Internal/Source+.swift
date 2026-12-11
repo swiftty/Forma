@@ -17,7 +17,7 @@ extension Source {
     public func withUnsafeBytes<R: ~Copyable, E: Error>(
         _ body: (UnsafeRawBufferPointer) throws(E) -> R
     ) throws(E) -> R {
-        try bytes.withUnsafeBytes(body)
+        try body(bytes)
     }
 
     /// Whether the bytes in `subrange` equal `utf8`.
@@ -68,7 +68,7 @@ extension Source {
     }
 }
 
-extension RawSpan {
+extension UnsafeRawBufferPointer {
 
     @usableFromInline
     @inline(__always)
@@ -76,12 +76,13 @@ extension RawSpan {
         isKnownUTF8: Bool,
         _ body: (consuming String) throws(E) -> R,
     ) throws(E) -> R {
+        let span = RawSpan(_unsafeBytes: self)
         if isKnownUTF8 {
-            let utf8 = UTF8Span(unchecked: .init(_bytes: self), isKnownASCII: false)
+            let utf8 = UTF8Span(unchecked: .init(_bytes: span), isKnownASCII: false)
             return try utf8.withTemporaryString(body)
         } else {
             do {
-                let utf8 = try UTF8Span(validating: .init(_bytes: self))
+                let utf8 = try UTF8Span(validating: .init(_bytes: span))
                 return try utf8.withTemporaryString(body)
             } catch {
                 fatalError()
