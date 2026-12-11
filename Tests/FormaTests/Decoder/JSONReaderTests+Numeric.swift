@@ -7,9 +7,10 @@
         _ input: String,
         as type: T.Type,
     ) throws -> (result: JSONReader.IntegerResult<T>, isEOF: Bool, cursor: Cursor) {
-        var reader = JSONReader(input)
-        let result = try reader.parseInteger(as: type)
-        return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+        try withReader(input) { reader in
+            let result = try reader.parseInteger(as: type)
+            return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+        }
     }
 
     private enum IntegerKind: Sendable, Hashable, CaseIterable {
@@ -175,21 +176,21 @@
             sourceLocation: SourceLocation,
         ) throws {
             func expectInvalidInput<T: FixedWidthInteger>(as type: T.Type) throws {
-                var reader = JSONReader(input)
-
-                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-                    try reader.parseInteger(as: type)
+                try withReader(input) { reader in
+                    let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                        try reader.parseInteger(as: type)
+                    }
+                    #expect(
+                        error?.location == expectedLocation(markedBy: annotated),
+                        "\(type) reported an unexpected location for \(String(reflecting: input))",
+                        sourceLocation: sourceLocation,
+                    )
+                    #expect(
+                        reader.cursor == .zero,
+                        "\(type) consumed input for \(String(reflecting: input))",
+                        sourceLocation: sourceLocation,
+                    )
                 }
-                #expect(
-                    error?.location == expectedLocation(markedBy: annotated),
-                    "\(type) reported an unexpected location for \(String(reflecting: input))",
-                    sourceLocation: sourceLocation,
-                )
-                #expect(
-                    reader.cursor == .zero,
-                    "\(type) consumed input for \(String(reflecting: input))",
-                    sourceLocation: sourceLocation,
-                )
             }
 
             switch self {
@@ -231,9 +232,10 @@
         _ input: String,
         as type: T.Type,
     ) throws -> (result: JSONReader.FloatingPointResult<T>, isEOF: Bool, cursor: Cursor) {
-        var reader = JSONReader(input)
-        let result = try reader.parseFloatingPoint(as: type)
-        return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+        try withReader(input) { reader in
+            let result = try reader.parseFloatingPoint(as: type)
+            return (result, reader.source.isEOF(reader.cursor), reader.cursor)
+        }
     }
 
     private enum FloatingPointKind: String, Sendable, Hashable, CaseIterable {
@@ -382,21 +384,21 @@
             sourceLocation: SourceLocation,
         ) throws {
             func expectInvalidInput<T: BinaryFloatingPoint>(as type: T.Type) throws {
-                var reader = JSONReader(input)
-
-                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-                    try reader.parseFloatingPoint(as: type)
+                try withReader(input) { reader in
+                    let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                        try reader.parseFloatingPoint(as: type)
+                    }
+                    #expect(
+                        error?.location == expectedLocation(markedBy: annotated),
+                        "\(type) reported an unexpected location for \(String(reflecting: input))",
+                        sourceLocation: sourceLocation,
+                    )
+                    #expect(
+                        reader.cursor == .zero,
+                        "\(type) consumed input for \(String(reflecting: input))",
+                        sourceLocation: sourceLocation,
+                    )
                 }
-                #expect(
-                    error?.location == expectedLocation(markedBy: annotated),
-                    "\(type) reported an unexpected location for \(String(reflecting: input))",
-                    sourceLocation: sourceLocation,
-                )
-                #expect(
-                    reader.cursor == .zero,
-                    "\(type) consumed input for \(String(reflecting: input))",
-                    sourceLocation: sourceLocation,
-                )
             }
 
             switch self {
@@ -487,30 +489,30 @@
         _ expectation: NullExpectation,
         sourceLocation: SourceLocation,
     ) throws {
-        var reader = JSONReader(input)
-
-        switch expectation {
-        case .consumed(let consumed):
-            try reader.parseNull()
-            #expect(
-                reader.cursor == .zero.incremented(by: consumed),
-                "Null consumed an unexpected amount of input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-        case .error(let annotated):
-            let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+        try withReader(input) { reader in
+            switch expectation {
+            case .consumed(let consumed):
                 try reader.parseNull()
+                #expect(
+                    reader.cursor == .zero.incremented(by: consumed),
+                    "Null consumed an unexpected amount of input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+            case .error(let annotated):
+                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                    try reader.parseNull()
+                }
+                #expect(
+                    error?.location == expectedLocation(markedBy: annotated),
+                    "Null reported an unexpected location for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    reader.cursor == .zero,
+                    "Null consumed input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
             }
-            #expect(
-                error?.location == expectedLocation(markedBy: annotated),
-                "Null reported an unexpected location for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                reader.cursor == .zero,
-                "Null consumed input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
         }
     }
 
@@ -519,35 +521,35 @@
         _ expectation: BoolExpectation,
         sourceLocation: SourceLocation,
     ) throws {
-        var reader = JSONReader(input)
-
-        switch expectation {
-        case .consumed(let expected, let consumed):
-            let actual = try reader.parseBool()
-            #expect(
-                actual == expected,
-                "Bool failed to parse \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                reader.cursor == .zero.incremented(by: consumed),
-                "Bool consumed an unexpected amount of input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-        case .error(let annotated):
-            let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
-                try reader.parseBool()
+        try withReader(input) { reader in
+            switch expectation {
+            case .consumed(let expected, let consumed):
+                let actual = try reader.parseBool()
+                #expect(
+                    actual == expected,
+                    "Bool failed to parse \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    reader.cursor == .zero.incremented(by: consumed),
+                    "Bool consumed an unexpected amount of input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+            case .error(let annotated):
+                let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
+                    try reader.parseBool()
+                }
+                #expect(
+                    error?.location == expectedLocation(markedBy: annotated),
+                    "Bool reported an unexpected location for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    reader.cursor == .zero,
+                    "Bool consumed input for \(String(reflecting: input))",
+                    sourceLocation: sourceLocation,
+                )
             }
-            #expect(
-                error?.location == expectedLocation(markedBy: annotated),
-                "Bool reported an unexpected location for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                reader.cursor == .zero,
-                "Bool consumed input for \(String(reflecting: input))",
-                sourceLocation: sourceLocation,
-            )
         }
     }
 

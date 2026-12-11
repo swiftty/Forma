@@ -24,19 +24,20 @@
             )
 
             // Whatever the writer produced must parse back as the same string.
-            var reader = JSONReader(json)
-            let parsed = try reader.parseStringValue()
-            let isEOF = reader.source.isEOF(reader.cursor)
-            #expect(
-                parsed == input,
-                "failed to parse back \(String(reflecting: json))",
-                sourceLocation: sourceLocation,
-            )
-            #expect(
-                isEOF,
-                "did not reach EOF after \(String(reflecting: json))",
-                sourceLocation: sourceLocation,
-            )
+            try withReader(json) { reader in
+                let parsed = try reader.parseStringValue()
+                let isEOF = reader.source.isEOF(reader.cursor)
+                #expect(
+                    parsed == input,
+                    "failed to parse back \(String(reflecting: json))",
+                    sourceLocation: sourceLocation,
+                )
+                #expect(
+                    isEOF,
+                    "did not reach EOF after \(String(reflecting: json))",
+                    sourceLocation: sourceLocation,
+                )
+            }
         }
     }
 
@@ -105,11 +106,12 @@
             return writer.string
         }
 
-        var reader = JSONReader(json)
-        let parsed = try reader.parseStringValue()
-        let isEOF = reader.source.isEOF(reader.cursor)
-        #expect(parsed == input)
-        #expect(isEOF)
+        try withReader(json) { reader in
+            let parsed = try reader.parseStringValue()
+            let isEOF = reader.source.isEOF(reader.cursor)
+            #expect(parsed == input)
+            #expect(isEOF)
+        }
     }
 
     @Test

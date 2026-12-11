@@ -16,7 +16,7 @@
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Encountered Data is not valid Base64.",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }

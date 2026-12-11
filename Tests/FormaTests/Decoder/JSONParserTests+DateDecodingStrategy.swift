@@ -39,8 +39,10 @@
         options: JSONDecoder.Options,
     ) throws(DecodingError) -> Date {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(Date.self)
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.decode(Date.self)
+            }
         }
     }
 
@@ -49,8 +51,10 @@
         options: JSONDecoder.Options,
     ) throws(DecodingError) -> DateAndValue {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            var parser = JSONParser(state: .init(reader: JSONReader(input)), options: options)
-            return try parser.decode(DateAndValue.self)
+            try withReader(input) { reader throws(DecodingError) in
+                var parser = JSONParser(reader: reader, options: options)
+                return try parser.decode(DateAndValue.self)
+            }
         }
     }
 

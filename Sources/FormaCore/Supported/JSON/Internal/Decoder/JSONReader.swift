@@ -2,7 +2,7 @@
     import Foundation
 
     @usableFromInline
-    struct JSONReader: ~Escapable {
+    struct JSONReader {
 
         @usableFromInline
         var source: Source
@@ -11,7 +11,6 @@
         var cursor: Cursor
 
         @usableFromInline
-        @_lifetime(immortal)
         init(source: consuming Source, cursor: Cursor) {
             self.source = source
             self.cursor = cursor

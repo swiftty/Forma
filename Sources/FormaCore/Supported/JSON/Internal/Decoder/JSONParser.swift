@@ -9,7 +9,7 @@
         }
 
         @usableFromInline
-        var state: ParsingState
+        var reader: JSONReader
 
         /// The mutable decoding progress shared with the type-erased containers.
         ///
@@ -21,23 +21,23 @@
         var session: Session
 
         @usableFromInline
-        @_lifetime(copy state)
-        init(state: consuming ParsingState, options: UnsafePointer<JSONDecoder.Options>) {
+        @_lifetime(immortal)
+        init(reader: consuming JSONReader, options: UnsafePointer<JSONDecoder.Options>) {
             let session = Session(
-                cursor: state.reader.cursor,
+                cursor: reader.cursor,
                 depth: 0,
                 codingPath: .init(),
-                isKnownUTF8: state.reader.source.isKnownUTF8,
+                isKnownUTF8: reader.source.isKnownUTF8,
                 options: options,
             )
-            self.state = state
+            self.reader = reader
             self.session = session
         }
 
         @usableFromInline
-        @_lifetime(copy state)
-        init(state: consuming ParsingState, session: Session) {
-            self.state = state
+        @_lifetime(immortal)
+        init(reader: consuming JSONReader, session: Session) {
+            self.reader = reader
             self.session = session
         }
     }
@@ -106,9 +106,9 @@
             with context: inout Element.DecodingContext,
         ) throws(DecodingError) -> [Element]
         where Element: Decodable {
-            try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-            guard try state.reader.expectArrayInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
+            guard try reader.expectArrayInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 return []
             }
@@ -121,7 +121,7 @@
 
                 let value = try decode(Element.self, with: &context)
                 result.append(value)
-            } while try state.reader.expectArrayInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
+            } while try reader.expectArrayInfix(initial: false) >> .dataCorrupted(codingPath: session.codingPath)
 
             return result
         }
@@ -133,21 +133,21 @@
             with context: inout Element.DecodingContext,
         ) throws(DecodingError) -> InlineArray<size, Element>
         where Element: Decodable {
-            try state.reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             let result = try InlineArray<size, Element>({ (index: Int) throws(DecodingError) -> Element in
                 session.push(.index(index))
                 defer { session.pop() }
 
                 guard
-                    try state.reader.expectArrayInfix(initial: index == 0)
+                    try reader.expectArrayInfix(initial: index == 0)
                         >> .dataCorrupted(codingPath: session.codingPath)
                 else {
                     throw .dataCorrupted(
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Expected \(size) elements for \(type), but the array ended early.",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }
@@ -156,7 +156,7 @@
             })
 
             guard
-                try state.reader.expectArrayInfix(initial: result.isEmpty)
+                try reader.expectArrayInfix(initial: result.isEmpty)
                     >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 return result
@@ -166,7 +166,7 @@
                 .init(
                     codingPath: session.codingPath,
                     debugDescription: "Expected \(size) elements for \(type), but the array contains more.",
-                    location: state.reader.location(),
+                    location: reader.location(),
                 )
             )
         }
@@ -198,11 +198,11 @@
                 return unsafeBitCast(result, to: [Key: Value].self)
             }
 
-            try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var result: [Key: Value] = [:]
             guard
-                try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 return result
             }
@@ -211,7 +211,7 @@
 
             repeat {
                 let stringKey =
-                    try state.reader.parseStringOrIdentifierValue()
+                    try reader.parseStringOrIdentifierValue()
                     >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let hintKey: AnyCodingKey
@@ -236,16 +236,16 @@
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }
 
-                try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
 
                 let value = try decode(Value.self, with: &context)
                 result[key] = value
-            } while try state.reader.expectDictionaryInfix(initial: false)
+            } while try reader.expectDictionaryInfix(initial: false)
                 >> .dataCorrupted(codingPath: session.codingPath)
 
             return result
@@ -259,26 +259,26 @@
             _ valueType: Value.Type,
             with context: inout Value.DecodingContext,
         ) throws(DecodingError) -> [String: Value] {
-            try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var result: [String: Value] = [:]
             guard
-                try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 return result
             }
 
             repeat {
                 let key =
-                    try state.reader.parseStringOrIdentifierValue()
+                    try reader.parseStringOrIdentifierValue()
                     >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 session.push(.stringKey(key))
                 defer { session.pop() }
 
-                try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
                 result[key] = try decode(Value.self, with: &context)
-            } while try state.reader.expectDictionaryInfix(initial: false)
+            } while try reader.expectDictionaryInfix(initial: false)
                 >> .dataCorrupted(codingPath: session.codingPath)
 
             return result
@@ -301,10 +301,10 @@
                 return f(array)
             }
 
-            try state.reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             guard
-                try state.reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
                 return [:]
             }
@@ -314,7 +314,7 @@
 
             repeat {
                 let stringKey =
-                    try state.reader.parseStringOrIdentifierValue()
+                    try reader.parseStringOrIdentifierValue()
                     >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
                 let hintKey: AnyCodingKey
@@ -339,16 +339,16 @@
                         .init(
                             codingPath: session.codingPath,
                             debugDescription: "Invalid dictionary key: \(String(reflecting: stringKey))",
-                            location: state.reader.location(),
+                            location: reader.location(),
                         )
                     )
                 }
 
-                try state.reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
+                try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
 
                 let value = try decode(Value.self, with: &context)
                 result.append((key, value))
-            } while try state.reader.expectDictionaryInfix(initial: false)
+            } while try reader.expectDictionaryInfix(initial: false)
                 >> .dataCorrupted(codingPath: session.codingPath)
 
             return asKeyValuePairs(result)
@@ -359,16 +359,16 @@
         @usableFromInline
         @_lifetime(self: copy self)
         mutating func decode(_: Bool.Type) throws(DecodingError) -> Bool {
-            _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
-            return try state.reader.parseBool()
+            _ = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+            return try reader.parseBool()
                 >> .typeMismatch(expectedType: Bool.self, codingPath: session.codingPath)
         }
 
         @usableFromInline
         @_lifetime(self: copy self)
         mutating func decode(_: String.Type) throws(DecodingError) -> String {
-            _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
-            return try state.reader.parseStringValue()
+            _ = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+            return try reader.parseStringValue()
                 >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
         }
 
@@ -465,7 +465,7 @@
                 .init(
                     codingPath: session.codingPath,
                     debugDescription: "Parsed JSON number <\(received)> does not fit in \(type).",
-                    location: state.reader.location(),
+                    location: reader.location(),
                 )
             )
         }
@@ -475,10 +475,10 @@
         mutating func _decodeInteger<T: FixedWidthInteger>(
             _ type: T.Type
         ) throws(DecodingError) -> T {
-            _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+            _ = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
 
             let result =
-                try state.reader.parseInteger(as: type)
+                try reader.parseInteger(as: type)
                 >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
             switch result {
             case .value(let value):
@@ -489,15 +489,15 @@
                 switch hint {
                 case nil:
                     double =
-                        try state.reader.parseFloatingPoint(as: Double.self)
+                        try reader.parseFloatingPoint(as: Double.self)
                         >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
 
                 case .infinity(let negative, let end):
-                    state.reader.cursor = end
+                    reader.cursor = end
                     double = .value(negative ? -.infinity : .infinity)
 
                 case .nan(_, let end):
-                    state.reader.cursor = end
+                    reader.cursor = end
                     double = .value(.nan)
                 }
 
@@ -508,7 +508,7 @@
                             .init(
                                 codingPath: session.codingPath,
                                 debugDescription: "Invalid number: \(String(double))",
-                                location: state.reader.location(),
+                                location: reader.location(),
                             )
                         )
                     }
@@ -520,7 +520,7 @@
                             .init(
                                 codingPath: session.codingPath,
                                 debugDescription: "Invalid number: \(String(double))",
-                                location: state.reader.location(),
+                                location: reader.location(),
                             )
                         )
                     }
@@ -569,10 +569,10 @@
         mutating func _decodeFloatingPoint<T: BinaryFloatingPoint>(
             _ type: T.Type
         ) throws(DecodingError) -> T {
-            _ = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+            _ = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
 
             let result =
-                try state.reader.parseFloatingPoint(as: type)
+                try reader.parseFloatingPoint(as: type)
                 >> .typeMismatch(expectedType: T.self, codingPath: session.codingPath)
             switch result {
             case .value(let value):
@@ -586,47 +586,14 @@
         @usableFromInline
         @_lifetime(self: copy self)
         mutating func decodeNil() throws(DecodingError) -> Bool {
-            let ch = try state.reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+            let ch = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
             guard ch == ._n else {
                 return false
             }
 
-            try state.reader.parseNull() >> .dataCorrupted(codingPath: session.codingPath)
+            try reader.parseNull() >> .dataCorrupted(codingPath: session.codingPath)
             return true
         }
     }
 
-    extension JSONParser {
-
-        /// The buffer-bound reader that walks the JSON bytes.
-        ///
-        /// Everything shared between copies of the parser (cursor checkpoint,
-        /// coding path, options) lives in `Session`; this type carries only the
-        /// reader, whose cursor is the working copy used while parsing.
-        @usableFromInline
-        struct ParsingState: ~Escapable {
-            @usableFromInline
-            var reader: JSONReader
-
-            @usableFromInline
-            var isEOF: Bool {
-                reader.source.isEOF(reader.cursor)
-            }
-
-            @usableFromInline
-            @_lifetime(copy reader)
-            init(reader: consuming JSONReader) {
-                self.reader = reader
-            }
-
-            @usableFromInline
-            @_lifetime(immortal)
-            init(bytes: UnsafeRawBufferPointer, session: borrowing Session) {
-                self.reader = JSONReader(
-                    source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8),
-                    cursor: session.cursor,
-                )
-            }
-        }
-    }
 #endif
