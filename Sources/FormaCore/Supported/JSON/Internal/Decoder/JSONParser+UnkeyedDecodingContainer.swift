@@ -10,7 +10,7 @@
             try reader.parseArrayBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var container = AnyUnkeyedDecodingContainer(
-                JSONUnkeyedContainer(reader: reader, session: session)
+                JSONUnkeyedContainer(session: session)
             )
             // See `decode(keyedBy:body:)`: the shared `session` holds all progress,
             // so only the cursor has to be brought back to this parser.
@@ -69,17 +69,12 @@
         }
 
         @usableFromInline
-        var bytes: UnsafeRawBufferPointer
-
-        @usableFromInline
         var session: JSONParser.Session
 
         @usableFromInline
         @_lifetime(immortal)
-        init(reader: consuming JSONReader, session: consuming JSONParser.Session) {
-            self.bytes = reader.source.bytes
+        init(session: consuming JSONParser.Session) {
             self.session = session
-            self.session.cursor = reader.cursor
         }
 
         @inlinable
@@ -103,8 +98,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var reader = JSONReader(source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8), cursor: session.cursor)
-            defer { session.cursor = reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
 
             var propertyCount = 0
             repeat propertyCount += _packElementCount((each props).index)

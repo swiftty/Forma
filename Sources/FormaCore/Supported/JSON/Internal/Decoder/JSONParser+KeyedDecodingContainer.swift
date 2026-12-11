@@ -11,7 +11,7 @@
             try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
             var container = AnyKeyedDecodingContainer<Key>(
-                JSONKeyedDecodingContainer(reader: reader, session: session)
+                JSONKeyedDecodingContainer(session: session)
             )
             // The container keeps its progress in the shared `session`, so only
             // the cursor has to be brought back to this parser.
@@ -74,17 +74,12 @@
         }
 
         @usableFromInline
-        var bytes: UnsafeRawBufferPointer
-
-        @usableFromInline
         var session: JSONParser.Session
 
         @usableFromInline
         @_lifetime(immortal)
-        init(reader: consuming JSONReader, session: consuming JSONParser.Session) {
-            self.bytes = reader.source.bytes
+        init(session: consuming JSONParser.Session) {
             self.session = session
-            self.session.cursor = reader.cursor
         }
 
         @usableFromInline
@@ -97,8 +92,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var reader = JSONReader(source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8), cursor: session.cursor)
-            defer { session.cursor = reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
             // Property decoders stay in the pack and are selected while expanding
             // it, which avoids erasing each property to a closure. Results live in
             // a stack buffer: a keyed container is created for every object in the
@@ -296,8 +291,8 @@
         ) throws(DecodingError) -> Result
         where Discriminator.DecodingContext == Context {
             let session = self.session
-            var reader = JSONReader(source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8), cursor: session.cursor)
-            defer { session.cursor = reader.cursor }
+            var reader = session.reader
+            defer { session.reader = reader }
 
             // ``Decoder/container(keyedBy:body:)`` has already consumed the
             // opening brace of the object.
@@ -368,7 +363,6 @@
             session.cursor = reader.cursor
             var payload = AnyKeyedDecodingContainer<Key>(
                 DeferredJSONKeyedDecodingContainer(
-                    bytes: bytes,
                     session: session,
                     values: values,
                     end: reader.cursor,
@@ -393,9 +387,6 @@
         }
 
         @usableFromInline
-        let bytes: UnsafeRawBufferPointer
-
-        @usableFromInline
         let session: JSONParser.Session
 
         @usableFromInline
@@ -407,12 +398,10 @@
         @usableFromInline
         @_lifetime(immortal)
         init(
-            bytes: UnsafeRawBufferPointer,
             session: JSONParser.Session,
             values: [AnyCodingKey: Range<Cursor>],
             end: Cursor,
         ) {
-            self.bytes = bytes
             self.session = session
             self.values = values
             self.end = end
@@ -447,7 +436,7 @@
                 if let value = (nil as Any?) as? Value {
                     return value
                 }
-                let location = Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8).location(at: end)
+                let location = session.reader.source.location(at: end)
                 throw .dataCorrupted(
                     .init(
                         codingPath: session.codingPath.appending(.init(key: hintKey)),
@@ -464,13 +453,7 @@
             session.push(.init(key: hintKey))
             defer { session.pop() }
 
-            var parser = JSONParser(
-                reader: JSONReader(
-                    source: Source(bytes: bytes, isKnownUTF8: session.isKnownUTF8),
-                    cursor: session.cursor,
-                ),
-                session: session,
-            )
+            var parser = JSONParser(reader: session.reader, session: session)
             let value = try decoder(&parser, with: &context)
             guard parser.reader.cursor <= range.upperBound else {
                 throw .dataCorrupted(

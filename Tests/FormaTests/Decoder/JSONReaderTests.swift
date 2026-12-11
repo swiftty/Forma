@@ -23,7 +23,7 @@
                 
             """
 
-        try withReader(input) { reader in
+        _ = withReader(input) { reader in
             #expect(throws: JSONError.self) {
                 try reader.consumeWhitespaceAndPeek()
             }
@@ -63,7 +63,7 @@
     func `test consumeWhitespace, unterminated block comment throws JSONError`() async throws {
         let input = "/* comment"
 
-        try withReader(input) { reader in
+        _ = withReader(input) { reader in
             #expect(throws: JSONError.self) {
                 try reader.consumeWhitespaceAndPeek()
             }

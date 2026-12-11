@@ -93,7 +93,7 @@
             )
 
         case .error(let annotated):
-            try withReader(input) { reader in
+            withReader(input) { reader in
                 let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
                     try reader.parseStringRange()
                 }
@@ -231,7 +231,7 @@
             )
 
         case .error(let annotated):
-            try withReader(input) { reader in
+            withReader(input) { reader in
                 let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
                     try reader.parseIdentifierRange()
                 }

@@ -176,7 +176,7 @@
             sourceLocation: SourceLocation,
         ) throws {
             func expectInvalidInput<T: FixedWidthInteger>(as type: T.Type) throws {
-                try withReader(input) { reader in
+                withReader(input) { reader in
                     let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
                         try reader.parseInteger(as: type)
                     }
@@ -384,7 +384,7 @@
             sourceLocation: SourceLocation,
         ) throws {
             func expectInvalidInput<T: BinaryFloatingPoint>(as type: T.Type) throws {
-                try withReader(input) { reader in
+                withReader(input) { reader in
                     let error = #expect(throws: JSONError.self, sourceLocation: sourceLocation) {
                         try reader.parseFloatingPoint(as: type)
                     }
