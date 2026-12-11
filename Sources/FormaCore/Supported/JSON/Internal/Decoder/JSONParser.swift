@@ -8,36 +8,36 @@
             session.codingPath
         }
 
-        @usableFromInline
-        var reader: JSONReader
-
         /// The mutable decoding progress shared with the type-erased containers.
         ///
         /// The container wrappers are stored in an existential whose inline buffer
         /// is three words. Everything that changes while decoding lives here, so
-        /// a container consists of the source buffer (16 bytes) and this
-        /// reference (8 bytes) and is stored inline instead of being boxed.
+        /// the parser is a single reference and is stored inline instead of being
+        /// boxed.
         @usableFromInline
         var session: Session
 
         @usableFromInline
+        var reader: JSONReader {
+            get { session.reader }
+            set { session.reader = newValue }
+        }
+
+        @usableFromInline
         @_lifetime(immortal)
         init(reader: consuming JSONReader, options: UnsafePointer<JSONDecoder.Options>) {
-            let session = Session(
-                cursor: reader.cursor,
+            self.session = Session(
+                reader: reader,
                 depth: 0,
                 codingPath: .init(),
-                isKnownUTF8: reader.source.isKnownUTF8,
                 options: options,
             )
-            self.reader = reader
-            self.session = session
         }
 
         @usableFromInline
         @_lifetime(immortal)
         init(reader: consuming JSONReader, session: Session) {
-            self.reader = reader
+            session.reader = reader
             self.session = session
         }
     }
@@ -50,7 +50,13 @@
         @usableFromInline
         final class Session {
             @usableFromInline
-            var cursor: Cursor
+            var reader: JSONReader
+
+            @usableFromInline
+            var cursor: Cursor {
+                get { reader.cursor }
+                set { reader.cursor = newValue }
+            }
 
             @usableFromInline
             var depth: Int
@@ -59,23 +65,23 @@
             var codingPath: CodingPath
 
             @usableFromInline
-            let isKnownUTF8: Bool
+            var isKnownUTF8: Bool {
+                reader.source.isKnownUTF8
+            }
 
             @usableFromInline
             var options: UnsafePointer<JSONDecoder.Options>
 
             @usableFromInline
             init(
-                cursor: Cursor,
+                reader: JSONReader,
                 depth: Int,
                 codingPath: CodingPath,
-                isKnownUTF8: Bool,
                 options: UnsafePointer<JSONDecoder.Options>,
             ) {
-                self.cursor = cursor
+                self.reader = reader
                 self.depth = depth
                 self.codingPath = codingPath
-                self.isKnownUTF8 = isKnownUTF8
                 self.options = options
             }
 
