@@ -1,4 +1,4 @@
-public struct Source: ~Escapable {
+public struct Source {
     public typealias Byte = UInt8
 
     @usableFromInline
@@ -8,7 +8,6 @@ public struct Source: ~Escapable {
     let isKnownUTF8: Bool
 
     @usableFromInline
-    @_lifetime(immortal)
     init(bytes: UnsafeRawBufferPointer, isKnownUTF8: Bool) {
         self.bytes = bytes
         self.isKnownUTF8 = isKnownUTF8

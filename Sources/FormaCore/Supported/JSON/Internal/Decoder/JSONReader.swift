@@ -10,33 +10,11 @@
         @usableFromInline
         var cursor: Cursor
 
-        @_lifetime(borrow string)
-        init(string: borrowing String) {
-            let bytes = string.utf8Span.span.bytes.withUnsafeBytes { $0 }
-            self.init(source: Source(bytes: bytes, isKnownUTF8: true), cursor: .zero)
-        }
-
-        @_lifetime(borrow data)
-        init(data: borrowing Data, isKnownUTF8: Bool) {
-            let bytes = data.bytes.withUnsafeBytes { $0 }
-            self.init(source: Source(bytes: bytes, isKnownUTF8: isKnownUTF8), cursor: .zero)
-        }
-
         @usableFromInline
-        @_lifetime(copy source)
+        @_lifetime(immortal)
         init(source: consuming Source, cursor: Cursor) {
             self.source = source
             self.cursor = cursor
-        }
-
-        @inlinable
-        @inline(always)
-        mutating func _consumeUnchecked() -> UInt8 {
-            defer {
-                cursor.increment()
-            }
-
-            return source[unchecked: cursor]
         }
 
         @inlinable

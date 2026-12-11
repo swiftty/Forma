@@ -105,8 +105,12 @@
         ) throws(DecodingError) -> T
         where T: Decodable, T.DecodingContext == Void {
             try withUnsafePointer(to: options) { options throws(DecodingError) in
-                var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: options)
-                return try parser.decode(type)
+                try data.withUnsafeBytes { data throws(DecodingError) in
+                    let source = Source(bytes: data, isKnownUTF8: true)
+                    let reader = JSONReader(source: source, cursor: .zero)
+                    var parser = JSONParser(state: .init(reader: reader), options: options)
+                    return try parser.decode(type)
+                }
             }
         }
 
@@ -117,8 +121,12 @@
         ) throws(DecodingError) -> T
         where T: Decodable {
             try withUnsafePointer(to: options) { options throws(DecodingError) in
-                var parser = JSONParser(state: .init(reader: .init(data: data, isKnownUTF8: true)), options: options)
-                return try parser.decode(type, with: &context)
+                try data.withUnsafeBytes { data throws(DecodingError) in
+                    let source = Source(bytes: data, isKnownUTF8: true)
+                    let reader = JSONReader(source: source, cursor: .zero)
+                    var parser = JSONParser(state: .init(reader: reader), options: options)
+                    return try parser.decode(type, with: &context)
+                }
             }
         }
     }

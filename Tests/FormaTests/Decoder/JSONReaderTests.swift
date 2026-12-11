@@ -5,7 +5,8 @@
     extension JSONReader {
         @_lifetime(borrow string)
         init(_ string: borrowing String) {
-            self.init(string: string)
+            let bytes = string.utf8Span.span.bytes.withUnsafeBytes { $0 }
+            self.init(source: Source(bytes: bytes, isKnownUTF8: true), cursor: .zero)
         }
     }
 
