@@ -102,14 +102,14 @@
     }
 
     package extension JSONParser {
-        @usableFromInline
+        @inlinable
         @_lifetime(self: copy self)
         mutating func decode<T>(_ type: T.Type, with context: inout T.DecodingContext) throws(DecodingError) -> T
         where T: Decodable, T: ~Copyable {
             try T.init(from: &self, context: &context)
         }
 
-        @usableFromInline
+        @inlinable
         @_lifetime(self: copy self)
         mutating func decode<Element>(
             _ type: [Element].Type,

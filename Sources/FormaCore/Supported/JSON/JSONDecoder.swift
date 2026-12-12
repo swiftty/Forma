@@ -99,6 +99,7 @@
             self.options = options
         }
 
+        @inlinable
         public consuming func decode<T: ~Copyable>(
             _ type: T.Type,
             from data: Data,
@@ -116,6 +117,7 @@
             }
         }
 
+        @inlinable
         public consuming func decode<T: ~Copyable>(
             _ type: T.Type,
             from data: Data,

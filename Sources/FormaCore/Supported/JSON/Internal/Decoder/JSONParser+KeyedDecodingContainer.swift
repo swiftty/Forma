@@ -2,7 +2,7 @@
     import Foundation
 
     extension JSONParser {
-        @usableFromInline
+        @inlinable
         @_lifetime(self: copy self)
         package mutating func container<Key: CodingKey, T: ~Copyable>(
             keyedBy type: Key.Type,
@@ -79,7 +79,7 @@
             self.session = session
         }
 
-        @usableFromInline
+        @inlinable
         @_lifetime(self: copy self)
         mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
             with context: inout Context,
@@ -112,12 +112,38 @@
                 usesDefaultKeys = false
             }
 
-            return try withUnsafeTemporaryAllocation(
-                of: Any?.self, capacity: propertyCount,
-            ) { results throws(DecodingError) -> U in
+            // Each property owns a byte slot in a single stack buffer. The
+            // slots are addressed by offset instead of being boxed into `Any`,
+            // which removes the dynamic casts (and their value witness calls)
+            // from both the storing and the reading side.
+            var slotSize = 0
+            var slotAlignment = 1
+            repeat _accumulateSlotLayout(
+                (each T).self, size: &slotSize, alignment: &slotAlignment,
+            )
 
-                results.initialize(repeating: nil)
-                defer { results.deinitialize() }
+            return try withUnsafeTemporaryAllocation(
+                byteCount: slotSize + propertyCount,
+                alignment: slotAlignment,
+            ) { storage throws(DecodingError) -> U in
+
+                let initialized = UnsafeMutableBufferPointer(
+                    start: storage.baseAddress?.advanced(by: slotSize).assumingMemoryBound(to: Bool.self),
+                    count: propertyCount,
+                )
+                initialized.initialize(repeating: false)
+                defer { initialized.deinitialize() }
+                defer {
+                    var offset = 0
+                    var index = 0
+                    repeat _destroySlot(
+                        (each T).self,
+                        storage: storage,
+                        offset: &offset,
+                        initialized: initialized,
+                        index: &index,
+                    )
+                }
 
                 var isInitial = true
                 while try reader.expectDictionaryInfix(initial: isInitial)
@@ -153,7 +179,8 @@
                         var position: Int?
                         var propertyIndex = 0
                         var wildcardConsumed = false
-                        repeat try _matchAndDecode(
+                        var slotOffset = 0
+                        repeat try _matchAndStore(
                             (each props).key,
                             (each props).value,
                             keyRange: range,
@@ -165,7 +192,9 @@
                             parser: &valueParser,
                             erasedDecoder: &erasedDecoder,
                             context: &context,
-                            results: results,
+                            storage: storage,
+                            offset: &slotOffset,
+                            initialized: initialized,
                         )
                         reader = (erasedDecoder as! JSONParser).reader
 
@@ -216,7 +245,8 @@
                     var position: Int?
                     var propertyIndex = 0
                     var wildcardConsumed = false
-                    repeat try _matchAndDecode(
+                    var slotOffset = 0
+                    repeat try _matchAndStore(
                         (each props).key,
                         (each props).value,
                         key: key,
@@ -228,7 +258,9 @@
                         parser: &valueParser,
                         erasedDecoder: &erasedDecoder,
                         context: &context,
-                        results: results,
+                        storage: storage,
+                        offset: &slotOffset,
+                        initialized: initialized,
                     )
                     reader = (erasedDecoder as! JSONParser).reader
 
@@ -241,34 +273,19 @@
                     }
                 }
 
-                func cast<Ti>(
-                    _ type: Key,
-                    _ index: inout Int,
-                    _ reader: borrowing JSONReader,
-                ) throws(DecodingError) -> Ti {
-                    let stored = results[index]
-                    index += 1
-                    if stored == nil, Ti.self == Void.self {
-                        return () as! Ti
-                    }
-                    // A single conditional cast covers both the type check and the
-                    // conversion. A missing value stays nil and therefore still fails
-                    // for non-optional properties while producing nil for optionals.
-                    guard let value = stored as? Ti else {
-                        throw .dataCorrupted(
-                            .init(
-                                codingPath: session.codingPath.appending(.init(key: type)),
-                                debugDescription:
-                                    "Expected a value for key \(String(reflecting: type.stringValue)), but the key was not found.",
-                                location: reader.location(),
-                            )
-                        )
-                    }
-                    return value
-                }
-
-                var castIndex = 0
-                return body(repeat try cast((each props).key, &castIndex, reader))
+                var loadOffset = 0
+                var loadIndex = 0
+                return body(
+                    repeat try _loadSlot(
+                        (each props).key,
+                        storage: storage,
+                        offset: &loadOffset,
+                        initialized: initialized,
+                        index: &loadIndex,
+                        session: session,
+                        state: reader,
+                    )
+                )
             }
         }
 
@@ -407,7 +424,7 @@
             self.end = end
         }
 
-        @usableFromInline
+        @inlinable
         @_lifetime(self: copy self)
         mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
             with context: inout Context,
@@ -501,10 +518,22 @@
         type is Void.Type
     }
 
+    /// Reserves the slot layout of one pack element.
+    @inlinable
+    @inline(always)
+    func _accumulateSlotLayout<T>(_ type: T.Type, size: inout Int, alignment: inout Int) {
+        let elementAlignment = MemoryLayout<T>.alignment
+        if elementAlignment > alignment {
+            alignment = elementAlignment
+        }
+        size = (size + elementAlignment - 1) / elementAlignment * elementAlignment
+        size += MemoryLayout<T>.stride
+    }
+
     /// Matches a raw JSON key against one pack element and decodes it on a hit.
     @inlinable
     @inline(always)
-    func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
+    func _matchAndStore<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
         _ key: Key,
         _ decoder: ContainerValueDecoder<Value, Context>,
         keyRange: Range<Cursor>,
@@ -516,29 +545,47 @@
         parser: inout JSONParser,
         erasedDecoder: inout any Decoder & ~Escapable,
         context: inout Context,
-        results: UnsafeMutableBufferPointer<Any?>,
+        storage: UnsafeMutableRawBufferPointer,
+        offset: inout Int,
+        initialized: UnsafeMutableBufferPointer<Bool>,
     ) throws(DecodingError) {
-        if position == nil,
+        let alignment = MemoryLayout<Value>.alignment
+        offset = (offset + alignment - 1) / alignment * alignment
+
+        let session = parser.session
+        guard
+            position == nil,
             isWildcard
                 || (key.intValue == nil
                     && parser.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
-        {
-            position = counter
-            parser.session.push(isWildcard ? wildcardComponent! : .init(key: key))
-            defer { parser.session.pop() }
-            let before = (erasedDecoder as! JSONParser).reader.cursor
-            results[counter] = try decoder(&erasedDecoder, with: &context) as Any
-            if isWildcard {
-                wildcardConsumed = (erasedDecoder as! JSONParser).reader.cursor != before
-            }
+        else {
+            offset += MemoryLayout<Value>.stride
+            counter += 1
+            return
         }
+
+        position = counter
+        session.push(isWildcard ? wildcardComponent! : .init(key: key))
+        defer { session.pop() }
+        let before = session.cursor
+        let value = try decoder(&erasedDecoder, with: &context)
+        let slot = storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Value.self)
+        if initialized[counter] {
+            slot.deinitialize(count: 1)
+        }
+        slot.initialize(to: value)
+        initialized[counter] = true
+        if isWildcard {
+            wildcardConsumed = session.cursor != before
+        }
+        offset += MemoryLayout<Value>.stride
         counter += 1
     }
 
     /// Matches a materialized key against one pack element and decodes it on a hit.
     @inlinable
     @inline(always)
-    func _matchAndDecode<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
+    func _matchAndStore<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
         _ propertyKey: Key,
         _ decoder: ContainerValueDecoder<Value, Context>,
         key: Key,
@@ -550,22 +597,98 @@
         parser: inout JSONParser,
         erasedDecoder: inout any Decoder & ~Escapable,
         context: inout Context,
-        results: UnsafeMutableBufferPointer<Any?>,
+        storage: UnsafeMutableRawBufferPointer,
+        offset: inout Int,
+        initialized: UnsafeMutableBufferPointer<Bool>,
     ) throws(DecodingError) {
-        if position == nil,
+        let alignment = MemoryLayout<Value>.alignment
+        offset = (offset + alignment - 1) / alignment * alignment
+
+        let session = parser.session
+        guard
+            position == nil,
             isWildcard
                 || (propertyKey.stringValue == key.stringValue
                     && propertyKey.intValue == key.intValue)
-        {
-            position = counter
-            parser.session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
-            defer { parser.session.pop() }
-            let before = (erasedDecoder as! JSONParser).reader.cursor
-            results[counter] = try decoder(&erasedDecoder, with: &context) as Any
-            if isWildcard {
-                wildcardConsumed = (erasedDecoder as! JSONParser).reader.cursor != before
-            }
+        else {
+            offset += MemoryLayout<Value>.stride
+            counter += 1
+            return
         }
+
+        position = counter
+        session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
+        defer { session.pop() }
+        let before = session.cursor
+        let value = try decoder(&erasedDecoder, with: &context)
+        let slot = storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Value.self)
+        if initialized[counter] {
+            slot.deinitialize(count: 1)
+        }
+        slot.initialize(to: value)
+        initialized[counter] = true
+        if isWildcard {
+            wildcardConsumed = session.cursor != before
+        }
+        offset += MemoryLayout<Value>.stride
         counter += 1
+    }
+
+    /// Reads one property out of its slot.
+    @inlinable
+    @inline(always)
+    func _loadSlot<Key: CodingKey, T>(
+        _ key: Key,
+        storage: UnsafeMutableRawBufferPointer,
+        offset: inout Int,
+        initialized: UnsafeMutableBufferPointer<Bool>,
+        index: inout Int,
+        session: JSONParser.Session,
+        state: borrowing JSONReader,
+    ) throws(DecodingError) -> T {
+        let alignment = MemoryLayout<T>.alignment
+        offset = (offset + alignment - 1) / alignment * alignment
+
+        guard initialized[index] else {
+            if T.self == Void.self {
+                offset += MemoryLayout<T>.stride
+                index += 1
+                return () as! T
+            }
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath.appending(.init(key: key)),
+                    debugDescription:
+                        "Expected a value for key \(String(reflecting: key.stringValue)), but the key was not found.",
+                    location: state.location(),
+                )
+            )
+        }
+
+        initialized[index] = false
+        let value: T = storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: T.self).move()
+        offset += MemoryLayout<T>.stride
+        index += 1
+        return value
+    }
+
+    /// Destroys slots that were never read out.
+    @inlinable
+    @inline(always)
+    func _destroySlot<T>(
+        _ type: T.Type,
+        storage: UnsafeMutableRawBufferPointer,
+        offset: inout Int,
+        initialized: UnsafeMutableBufferPointer<Bool>,
+        index: inout Int,
+    ) {
+        let alignment = MemoryLayout<T>.alignment
+        offset = (offset + alignment - 1) / alignment * alignment
+
+        if initialized[index] {
+            storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: T.self).deinitialize(count: 1)
+        }
+        offset += MemoryLayout<T>.stride
+        index += 1
     }
 #endif

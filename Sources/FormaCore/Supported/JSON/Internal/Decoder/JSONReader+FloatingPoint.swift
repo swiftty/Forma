@@ -13,6 +13,9 @@
     }
 
     private extension BinaryFloatingPoint {
+        @specialized(where Self == Float)
+        @specialized(where Self == Double)
+        @specialized(where Self == CGFloat)
         static func from(_ string: String) -> Self? {
             let string =
                 string.hasPrefix("0X") || string.dropFirst().hasPrefix("0X")  // -0X..., +0X...
@@ -46,6 +49,15 @@
             }
         }
     }
+
+    /// Exactly representable powers of ten, used by the decimal fast path.
+    private let jsonDecimalPowersOfTen: [Double] = {
+        var result: [Double] = [1]
+        for _ in 1...22 {
+            result.append(result[result.count - 1] * 10)
+        }
+        return result
+    }()
 
     extension JSONReader {
 
@@ -176,7 +188,15 @@
             from start: Cursor,
             to end: Cursor,
         ) throws(JSONError) -> FloatingPointResult<T> {
-            try source.extracting(unchecked: start..<end).withTemporaryString {
+            // Parsing through `String` and `T.init(_:)` copies the token and
+            // runs the full generic grammar. A plain decimal with a small
+            // mantissa and exponent converts exactly with one arithmetic
+            // operation, so handle it straight from the bytes.
+            if let value = fastNumber(as: T.self, from: start, to: end) {
+                return .value(value)
+            }
+
+            return try source.extracting(unchecked: start..<end).withTemporaryString {
                 str throws(JSONError) -> FloatingPointResult<T> in
                 guard let number = T.from(str) else {
                     // Invalid numeric strings tend to have the problem toward the
@@ -191,6 +211,111 @@
                 }
                 return .value(number)
             }
+        }
+
+        /// Converts a plain decimal token exactly for any binary floating point type.
+        ///
+        /// The token is read as `mantissa * 10^exponent`. When the mantissa and
+        /// the power of ten are exactly representable in `T`, the final
+        /// multiplication or division rounds exactly once and yields the
+        /// correctly rounded result.
+        @specialized(where T == Float)
+        @specialized(where T == Double)
+        @specialized(where T == CGFloat)
+        private func fastNumber<T: BinaryFloatingPoint>(
+            as type: T.Type,
+            from start: Cursor,
+            to end: Cursor,
+        ) -> T? {
+            let bytes = source.bytes
+            var index = start.value
+            let limit = end.value
+            guard index < limit else { return nil }
+
+            var negative = false
+            switch bytes[index] {
+            case ._minus:
+                negative = true
+                index += 1
+            case ._plus:
+                index += 1
+            default:
+                break
+            }
+
+            var mantissa: UInt64 = 0
+            var exponent = 0
+            var sawDigit = false
+
+            while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                let digit = UInt64(bytes[index] - ._0)
+                let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
+                guard !overflow, shifted <= UInt64.max - digit else { return nil }
+                mantissa = shifted + digit
+                sawDigit = true
+                index += 1
+            }
+
+            if index < limit, bytes[index] == ._dot {
+                index += 1
+                while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                    let digit = UInt64(bytes[index] - ._0)
+                    let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
+                    guard !overflow, shifted <= UInt64.max - digit else { return nil }
+                    mantissa = shifted + digit
+                    exponent -= 1
+                    sawDigit = true
+                    index += 1
+                }
+            }
+
+            if index < limit, bytes[index] == ._e || bytes[index] == ._E {
+                index += 1
+                var exponentNegative = false
+                if index < limit, bytes[index] == ._minus {
+                    exponentNegative = true
+                    index += 1
+                } else if index < limit, bytes[index] == ._plus {
+                    index += 1
+                }
+                var parsedExponent = 0
+                var sawExponentDigit = false
+                while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                    parsedExponent = parsedExponent * 10 + Int(bytes[index] - ._0)
+                    guard parsedExponent <= 1_000 else { return nil }
+                    sawExponentDigit = true
+                    index += 1
+                }
+                guard sawExponentDigit else { return nil }
+                exponent += exponentNegative ? -parsedExponent : parsedExponent
+            }
+
+            // Largest k for which 10^k is exactly representable in `T`.
+            let precisionLimit = UInt64(1) << UInt64(T.significandBitCount + 1)
+            var maxExactPower = 0
+            var fivePower: UInt64 = 1
+            while fivePower <= precisionLimit / 5 {
+                fivePower *= 5
+                maxExactPower += 1
+            }
+
+            guard
+                index == limit,
+                sawDigit,
+                mantissa <= precisionLimit,
+                exponent >= -maxExactPower,
+                exponent <= maxExactPower
+            else {
+                return nil
+            }
+
+            let magnitude = T(mantissa)
+            let scale = T(jsonDecimalPowersOfTen[exponent >= 0 ? exponent : -exponent])
+            let value = exponent >= 0 ? magnitude * scale : magnitude / scale
+            // Overflow is reported as out-of-range by the string path, so let
+            // it decide instead of returning an infinity here.
+            guard value.isFinite else { return nil }
+            return negative ? -value : value
         }
 
         private func requireTokenBoundary(at cursor: Cursor) throws(JSONError) {
