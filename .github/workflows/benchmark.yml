@@ -98,21 +98,12 @@ jobs:
             fi
           done <<< "$files"
 
-          # Two files per 2x1 table, titled by file name. An odd count keeps
-          # the table at two columns with an empty right cell.
+          # One 1-column table per file, titled by file name.
           table=""
-          for ((i = 0; i < ${#paths[@]}; i += 2)); do
-            left="${paths[i]}"
-            right="${paths[i + 1]:-}"
-            right_name=""
-            right_cell=""
-            if [ -n "$right" ]; then
-              right_name="$(basename "$right")"
-              right_cell="![]($right)"
-            fi
-            table+="| $(basename "$left") | ${right_name} |"$'\n'
-            table+="| --- | --- |"$'\n'
-            table+="| ![]($left) | ${right_cell} |"$'\n\n'
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
           done
 
           echo "$files"
@@ -247,21 +238,12 @@ jobs:
             fi
           done <<< "$files"
 
-          # Two files per 2x1 table, titled by file name. An odd count keeps
-          # the table at two columns with an empty right cell.
+          # One 1-column table per file, titled by file name.
           table=""
-          for ((i = 0; i < ${#paths[@]}; i += 2)); do
-            left="${paths[i]}"
-            right="${paths[i + 1]:-}"
-            right_name=""
-            right_cell=""
-            if [ -n "$right" ]; then
-              right_name="$(basename "$right")"
-              right_cell="![]($right)"
-            fi
-            table+="| $(basename "$left") | ${right_name} |"$'\n'
-            table+="| --- | --- |"$'\n'
-            table+="| ![]($left) | ${right_cell} |"$'\n\n'
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
           done
 
           echo "$files"
