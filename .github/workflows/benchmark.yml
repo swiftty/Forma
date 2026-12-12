@@ -3,7 +3,6 @@ name: performance
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -70,17 +69,70 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           exit 0
+      - name: Export percentile data
+        run: |
+          data_dir="${{ runner.temp }}/benchmark-percentiles-decode"
+          mkdir -p "$data_dir"
+
+          # The benchmark command plugin runs sandboxed on macOS, so writing
+          # outside the package directory needs an explicit allow.
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
+            main pull_request \
+            --target FormaDecoderBenchmark \
+            --format histogramPercentiles \
+            --path "$data_dir" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-decode" \
+            "${{ runner.temp }}/benchmark-plots-decode")"
+
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # One 1-column table per file, titled by file name.
+          table=""
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
+          done
+
+          echo "$files"
+          echo "$table"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
         id: comment
         shell: bash
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: thollander/actions-comment-pull-request@v3.0.1
+        uses: $/.github/actions/actions-comment-pull-request
+        env:
+          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
         with:
-          comment_tag: performance-report
+          comment-key: performance-report
+          attach: ${{ steps.plots.outputs.attach }}
           message: |
-            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
+
+            ${{ steps.plots.outputs.table }}
 
             ## Decoder Performance comparison
 
@@ -102,7 +154,7 @@ jobs:
         run: |
           swift package --package-path Benchmarks \
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request-encode --target FormaEncoderBenchmark --no-progress --quiet
+            benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
       - name: Update main baseline
         run: |
           git checkout main
@@ -111,7 +163,7 @@ jobs:
           if [ -d Benchmarks/FormaEncoderBenchmark ]; then
             swift package --package-path Benchmarks \
               --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-              benchmark baseline update main-encode --target FormaEncoderBenchmark --no-progress --quiet
+              benchmark baseline update main --target FormaEncoderBenchmark --no-progress --quiet
           else
             echo "FormaEncoderBenchmark does not exist on main yet; skipping."
           fi
@@ -120,7 +172,7 @@ jobs:
         run: |
           git checkout -
 
-          swift package --package-path Benchmarks benchmark baseline compare main-encode pull_request-encode \
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
             --format markdown \
             --no-progress \
             --quiet > benchmark-compare-encode.md \
@@ -139,7 +191,7 @@ jobs:
         run: |
           set +e
 
-          swift package --package-path Benchmarks benchmark baseline check main-encode pull_request-encode \
+          swift package --package-path Benchmarks benchmark baseline check main pull_request \
             --format markdown > benchmark-check-encode.md \
             || echo "No encoder baseline on main yet; it will be checked after this PR is merged." > benchmark-check-encode.md
 
@@ -152,17 +204,75 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           exit 0
+      - name: Export percentile data
+        run: |
+          data_dir="${{ runner.temp }}/benchmark-percentiles-encode"
+          mkdir -p "$data_dir"
+
+          baselines=(pull_request)
+          if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
+            baselines=(main pull_request)
+          fi
+
+          # The benchmark command plugin runs sandboxed on macOS, so writing
+          # outside the package directory needs an explicit allow.
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
+            "${baselines[@]}" \
+            --target FormaEncoderBenchmark \
+            --format histogramPercentiles \
+            --path "$data_dir" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-encode" \
+            "${{ runner.temp }}/benchmark-plots-encode")"
+
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # One 1-column table per file, titled by file name.
+          table=""
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
+          done
+
+          echo "$files"
+          echo "$table"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
         id: comment
         shell: bash
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: thollander/actions-comment-pull-request@v3.0.1
+        uses: $/.github/actions/actions-comment-pull-request
+        env:
+          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
         with:
-          comment_tag: performance-report-encode
+          comment-key: performance-report-encode
+          attach: ${{ steps.plots.outputs.attach }}
           message: |
-            Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time>
+            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
+
+            ${{ steps.plots.outputs.table }}
 
             ## Encoder performance comparison
 
