@@ -1,9 +1,8 @@
 #if SupportJSON
     extension JSONGenerator {
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func container<Key: CodingKey>(
             keyedBy type: Key.Type,
             body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> Void,
@@ -45,9 +44,8 @@
             self.isInitial = true
         }
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func encode<Context: ~Copyable & ~Escapable, T>(
             with context: inout Context,
             _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
@@ -55,9 +53,8 @@
             try encodeElement(key: prop.key, encode: prop.value.encode, context: &context)
         }
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func encode<Context: ~Copyable & ~Escapable, each T>(
             with context: inout Context,
             _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
@@ -96,9 +93,8 @@
             }
         }
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func encodeElement<Context: ~Copyable & ~Escapable>(
             key: Key,
             encode: (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void,

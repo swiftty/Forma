@@ -267,55 +267,6 @@ extension OpenAPIDocument {
             _not?.value
         }
 
-        // Encoding every property in one pack expansion makes the type
-        // checker time out for this many recursively nested properties, so
-        // they are encoded in smaller batches (the macro skips the generated
-        // function when one is declared manually).
-        package func encode(
-            to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
-            with context: inout Void,
-        ) throws(Forma::EncodingError) {
-            _ = try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                try container.encode(with: &context, (key: .ref, value: .encode(self.ref)))
-                try container.encode(with: &context, (key: .title, value: .encode(self.title)))
-                try container.encode(with: &context, (key: .description, value: .encode(self.description)))
-                try container.encode(with: &context, (key: .type, value: .encode(self.type)))
-                try container.encode(with: &context, (key: .format, value: .encode(self.format)))
-
-                try container.encode(with: &context, (key: .enumeration, value: .encode(self.enumeration)))
-                try container.encode(with: &context, (key: .nullable, value: .encode(self.nullable)))
-                try container.encode(with: &context, (key: .deprecated, value: .encode(self.deprecated)))
-                try container.encode(with: &context, (key: .readOnly, value: .encode(self.readOnly)))
-                try container.encode(with: &context, (key: .writeOnly, value: .encode(self.writeOnly)))
-
-                try container.encode(with: &context, (key: .required, value: .encode(self.required)))
-                try container.encode(with: &context, (key: .properties, value: .encode(self.properties)))
-                try container.encode(with: &context, (key: .allOf, value: .encode(self.allOf)))
-                try container.encode(with: &context, (key: .oneOf, value: .encode(self.oneOf)))
-                try container.encode(with: &context, (key: .anyOf, value: .encode(self.anyOf)))
-
-                try container.encode(
-                    with: &context,
-                    (key: .discriminator, value: .encode(self.discriminator)),
-                )
-                try container.encode(with: &context, (key: .maximum, value: .encode(self.maximum)))
-                try container.encode(with: &context, (key: .minimum, value: .encode(self.minimum)))
-                try container.encode(with: &context, (key: .pattern, value: .encode(self.pattern)))
-                try container.encode(
-                    with: &context,
-                    (key: .externalDocs, value: .encode(self.externalDocs)),
-                )
-
-                try container.encode(with: &context, (key: .xml, value: .encode(self.xml)))
-                try container.encode(with: &context, (key: ._items, value: .encode(self._items)))
-                try container.encode(
-                    with: &context,
-                    (key: ._additionalProperties, value: .encode(self._additionalProperties)),
-                )
-                try container.encode(with: &context, (key: ._not, value: .encode(self._not)))
-            }
-        }
-
         private enum CodingKeys: String, CodingKey {
             case ref = "$ref"
             case title

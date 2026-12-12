@@ -67,7 +67,6 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     @usableFromInline
     var intValue: Int?
 
-    @usableFromInline
     @inlinable
     init(stringValue: String) {
         self.stringValue = stringValue
@@ -79,21 +78,18 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     /// Unlike ``init(stringValue:)`` this never parses the string to discover
     /// an integer value, so it is cheap for the keys produced by
     /// ``CodingKeyRepresentable`` values.
-    @usableFromInline
     @inlinable
     init(stringValue: String, intValue: Int?) {
         self.stringValue = stringValue
         self.intValue = intValue
     }
 
-    @usableFromInline
     @inlinable
     init(intValue: Int) {
         self.stringValue = "\(intValue)"
         self.intValue = intValue
     }
 
-    @usableFromInline
     @inlinable
     init(_ codingKey: any CodingKey) {
         if let intValue = codingKey.intValue {
@@ -103,7 +99,6 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
         }
     }
 
-    @usableFromInline
     @inlinable
     func convert<Key: CodingKey>(to type: Key.Type) -> Key? {
         intValue.flatMap(Key.init(intValue:)) ?? Key(stringValue: stringValue)
