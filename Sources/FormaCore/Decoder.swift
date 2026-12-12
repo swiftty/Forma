@@ -342,14 +342,53 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         inner.codingPath
     }
 
-    @usableFromInline
-    var inner: any KeyedDecodingContainer<Key> & ~Escapable
+    #if SupportJSON
+        /// The concrete containers the JSON decoder vends.
+        ///
+        /// Storing them directly instead of behind an existential lets the
+        /// client specialize the pack expansion. The deferred container is
+        /// only used by discriminated decoding.
+        @usableFromInline
+        enum Inner: ~Escapable {
+            case json(JSONKeyedDecodingContainer<Key>)
+            case deferred(DeferredJSONKeyedDecodingContainer<Key>)
 
-    @usableFromInline
-    @_lifetime(copy container)
-    package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
-        self.inner = container
-    }
+            @usableFromInline
+            @inlinable
+            var codingPath: CodingPath {
+                switch self {
+                case .json(let container):
+                    return container.codingPath
+                case .deferred(let container):
+                    return container.codingPath
+                }
+            }
+        }
+
+        @usableFromInline
+        var inner: Inner
+
+        @usableFromInline
+        @_lifetime(copy container)
+        init(_ container: consuming JSONKeyedDecodingContainer<Key>) {
+            self.inner = .json(container)
+        }
+
+        @usableFromInline
+        @_lifetime(copy container)
+        init(_ container: consuming DeferredJSONKeyedDecodingContainer<Key>) {
+            self.inner = .deferred(container)
+        }
+    #else
+        @usableFromInline
+        var inner: any KeyedDecodingContainer<Key> & ~Escapable
+
+        @usableFromInline
+        @_lifetime(copy container)
+        package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
+            self.inner = container
+        }
+    #endif
 
     @inlinable
     @inline(always)
@@ -359,7 +398,16 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
-        try inner.decode(with: &context, to: body, (repeat each props))
+        #if SupportJSON
+            switch inner {
+            case .json(var container):
+                return try container.decode(with: &context, to: body, (repeat each props))
+            case .deferred(var container):
+                return try container.decode(with: &context, to: body, (repeat each props))
+            }
+        #else
+            try inner.decode(with: &context, to: body, (repeat each props))
+        #endif
     }
 
     @inlinable
@@ -372,7 +420,16 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
     ) throws(DecodingError) -> Result
     where Discriminator.DecodingContext == Context {
-        try inner.decode(with: &context, type, forKey: key, to: body)
+        #if SupportJSON
+            switch inner {
+            case .json(var container):
+                return try container.decode(with: &context, type, forKey: key, to: body)
+            case .deferred(var container):
+                return try container.decode(with: &context, type, forKey: key, to: body)
+            }
+        #else
+            try inner.decode(with: &context, type, forKey: key, to: body)
+        #endif
     }
 }
 
@@ -418,14 +475,27 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
         inner.codingPath
     }
 
-    @usableFromInline
-    var inner: any UnkeyedDecodingContainer & ~Escapable
+    #if SupportJSON
+        // See ``AnyKeyedDecodingContainer``: storing the concrete container
+        // lets the client specialize the pack expansion.
+        @usableFromInline
+        var inner: JSONUnkeyedContainer
 
-    @usableFromInline
-    @_lifetime(copy container)
-    package init(_ container: consuming any UnkeyedDecodingContainer & ~Escapable) {
-        self.inner = container
-    }
+        @usableFromInline
+        @_lifetime(copy container)
+        init(_ container: consuming JSONUnkeyedContainer) {
+            self.inner = container
+        }
+    #else
+        @usableFromInline
+        var inner: any UnkeyedDecodingContainer & ~Escapable
+
+        @usableFromInline
+        @_lifetime(copy container)
+        package init(_ container: consuming any UnkeyedDecodingContainer & ~Escapable) {
+            self.inner = container
+        }
+    #endif
 
     @inlinable
     @inline(always)
@@ -435,6 +505,9 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
+        // Calling through the stored container directly keeps the concrete
+        // JSON implementation statically dispatched (and avoids copying a
+        // lifetime-dependent value out of `self`).
         try inner.decode(with: &context, to: body, (repeat each props))
     }
 }
@@ -442,6 +515,7 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
 // MARK: - primitive types
 extension Bool: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Self.self)
     }
@@ -449,6 +523,7 @@ extension Bool: Decodable {
 
 extension String: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Self.self)
     }
@@ -458,6 +533,7 @@ extension String: Decodable {
 
 extension Int: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Self.self)
     }
@@ -465,6 +541,7 @@ extension Int: Decodable {
 
 extension Int8: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Int8.self)
     }
@@ -472,6 +549,7 @@ extension Int8: Decodable {
 
 extension Int16: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Int16.self)
     }
@@ -479,6 +557,7 @@ extension Int16: Decodable {
 
 extension Int32: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Int32.self)
     }
@@ -486,6 +565,7 @@ extension Int32: Decodable {
 
 extension Int64: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Int64.self)
     }
@@ -493,6 +573,7 @@ extension Int64: Decodable {
 
 extension Int128: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Int128.self)
     }
@@ -500,6 +581,7 @@ extension Int128: Decodable {
 
 extension UInt: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt.self)
     }
@@ -507,6 +589,7 @@ extension UInt: Decodable {
 
 extension UInt8: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt8.self)
     }
@@ -514,6 +597,7 @@ extension UInt8: Decodable {
 
 extension UInt16: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt16.self)
     }
@@ -521,6 +605,7 @@ extension UInt16: Decodable {
 
 extension UInt32: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt32.self)
     }
@@ -528,6 +613,7 @@ extension UInt32: Decodable {
 
 extension UInt64: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt64.self)
     }
@@ -535,6 +621,7 @@ extension UInt64: Decodable {
 
 extension UInt128: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(UInt128.self)
     }
@@ -544,6 +631,7 @@ extension UInt128: Decodable {
 
 extension Float: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Float.self)
     }
@@ -551,6 +639,7 @@ extension Float: Decodable {
 
 extension Double: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Double.self)
     }
@@ -558,6 +647,7 @@ extension Double: Decodable {
 
 extension CGFloat: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(CGFloat.self)
     }
@@ -565,6 +655,7 @@ extension CGFloat: Decodable {
 
 extension Float16: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Float16.self)
     }
@@ -576,6 +667,7 @@ extension Optional: Decodable where Wrapped: Decodable {
     public typealias DecodingContext = Wrapped.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout Wrapped.DecodingContext,
@@ -594,6 +686,7 @@ extension Array: Decodable where Element: Decodable {
     public typealias DecodingContext = Element.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout DecodingContext,
@@ -606,6 +699,7 @@ extension InlineArray: Decodable where Element: Decodable {
     public typealias DecodingContext = Element.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout DecodingContext,
@@ -620,6 +714,7 @@ extension Dictionary: Decodable where Key: CodingKeyRepresentable, Value: Decoda
     public typealias DecodingContext = Value.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout DecodingContext,
@@ -632,6 +727,7 @@ extension KeyValuePairs: Decodable where Key: CodingKeyRepresentable, Value: Dec
     public typealias DecodingContext = Value.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout DecodingContext,
@@ -646,6 +742,7 @@ extension RawRepresentable where Self: Decodable, RawValue: Decodable {
     public typealias DecodingContext = RawValue.DecodingContext
 
     @inline(always)
+    @inlinable
     public init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout RawValue.DecodingContext,
@@ -668,6 +765,7 @@ extension RawRepresentable where Self: Decodable, RawValue: Decodable {
 
 extension Date: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Self.self)
     }
@@ -677,6 +775,7 @@ extension Date: Decodable {
 
 extension Data: Decodable {
     @inline(always)
+    @inlinable
     public init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         self = try decoder.decode(Self.self)
     }

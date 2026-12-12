@@ -16,48 +16,6 @@
         }
     }
 
-    // MARK: - specialized forwarding
-
-    // See `AnyKeyedDecodingContainer` for the rationale. Calling the requirement
-    // through the existential removes generic specialization from the pack based
-    // loop, which is significantly slower. This overload is statically resolved for
-    // the type-erased wrapper and re-enters the concrete JSON implementation.
-    extension AnyUnkeyedDecodingContainer {
-
-        @inlinable
-        @inline(always)
-        @_lifetime(self: copy self)
-        public mutating func decode<each T, U: ~Copyable>(
-            to body: (repeat each T) -> U,
-            _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
-        ) throws(DecodingError) -> U {
-            guard var jsonContainer = inner as? JSONUnkeyedContainer else {
-                var context: Void = ()
-                return try inner.decode(with: &context, to: body, (repeat each props))
-            }
-
-            // Progress is kept in the shared `session`, so the copy returned by
-            // the cast already observes every mutation and there is nothing to
-            // write back into the existential.
-            return try jsonContainer.decode(to: body, (repeat each props))
-        }
-
-        @inlinable
-        @inline(always)
-        @_lifetime(self: copy self)
-        public mutating func decode<each T, U: ~Copyable>(
-            with context: inout Void,
-            to body: (repeat each T) -> U,
-            _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
-        ) throws(DecodingError) -> U {
-            guard var jsonContainer = inner as? JSONUnkeyedContainer else {
-                return try inner.decode(with: &context, to: body, (repeat each props))
-            }
-
-            return try jsonContainer.decode(with: &context, to: body, (repeat each props))
-        }
-    }
-
     @usableFromInline
     struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
         @usableFromInline
@@ -87,6 +45,7 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        @inlinable
         mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
             with context: inout Context,
             to body: (repeat each T) -> U,

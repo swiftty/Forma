@@ -158,14 +158,29 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         inner.codingPath
     }
 
-    @usableFromInline
-    var inner: any KeyedEncodingContainer<Key> & ~Escapable
+    #if SupportJSON
+        // The JSON container is stored directly instead of behind an
+        // existential: existential dispatch prevents the client from
+        // specializing the pack expansion, which costs a runtime tuple
+        // metadata lookup per encoded property.
+        @usableFromInline
+        var inner: JSONKeyedEncodingContainer<Key>
 
-    @usableFromInline
-    @_lifetime(copy container)
-    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
-        self.inner = container
-    }
+        @usableFromInline
+        @_lifetime(copy container)
+        init(_ container: consuming JSONKeyedEncodingContainer<Key>) {
+            self.inner = container
+        }
+    #else
+        @usableFromInline
+        var inner: any KeyedEncodingContainer<Key> & ~Escapable
+
+        @usableFromInline
+        @_lifetime(copy container)
+        package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
+            self.inner = container
+        }
+    #endif
 
     @inlinable
     @inline(always)
@@ -174,7 +189,18 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
         _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError) {
-        try inner.encode(with: &context, (repeat each props))
+        #if SupportJSON
+            // The concrete container specializes the pack expansion, so the
+            // whole pack can be forwarded at once (which also keeps key
+            // sorting working).
+            try inner.encode(with: &context, (repeat each props))
+        #else
+            // Forward one property at a time. Passing the whole pack across
+            // the existential boundary forces the runtime to look up the
+            // tuple metadata of the pack element on every call, which is
+            // measurable.
+            repeat try inner.encode(with: &context, (each props))
+        #endif
     }
 
     @inlinable
@@ -222,14 +248,27 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
         inner.codingPath
     }
 
-    @usableFromInline
-    var inner: any UnkeyedEncodingContainer & ~Escapable
+    #if SupportJSON
+        // See ``AnyKeyedEncodingContainer``: storing the concrete container
+        // lets the client specialize the pack expansion.
+        @usableFromInline
+        var inner: JSONUnkeyedEncodingContainer
 
-    @usableFromInline
-    @_lifetime(copy container)
-    package init(_ container: consuming any UnkeyedEncodingContainer & ~Escapable) {
-        self.inner = container
-    }
+        @usableFromInline
+        @_lifetime(copy container)
+        init(_ container: consuming JSONUnkeyedEncodingContainer) {
+            self.inner = container
+        }
+    #else
+        @usableFromInline
+        var inner: any UnkeyedEncodingContainer & ~Escapable
+
+        @usableFromInline
+        @_lifetime(copy container)
+        package init(_ container: consuming any UnkeyedEncodingContainer & ~Escapable) {
+            self.inner = container
+        }
+    #endif
 
     @inlinable
     @inline(always)
@@ -245,6 +284,7 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
 // MARK: - primitive types
 extension Bool: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -255,6 +295,7 @@ extension Bool: Encodable {
 
 extension String: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -267,6 +308,7 @@ extension String: Encodable {
 
 extension Int: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -277,6 +319,7 @@ extension Int: Encodable {
 
 extension Int8: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -287,6 +330,7 @@ extension Int8: Encodable {
 
 extension Int16: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -297,6 +341,7 @@ extension Int16: Encodable {
 
 extension Int32: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -307,6 +352,7 @@ extension Int32: Encodable {
 
 extension Int64: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -317,6 +363,7 @@ extension Int64: Encodable {
 
 extension Int128: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -327,6 +374,7 @@ extension Int128: Encodable {
 
 extension UInt: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -337,6 +385,7 @@ extension UInt: Encodable {
 
 extension UInt8: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -347,6 +396,7 @@ extension UInt8: Encodable {
 
 extension UInt16: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -357,6 +407,7 @@ extension UInt16: Encodable {
 
 extension UInt32: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -367,6 +418,7 @@ extension UInt32: Encodable {
 
 extension UInt64: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -377,6 +429,7 @@ extension UInt64: Encodable {
 
 extension UInt128: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -389,6 +442,7 @@ extension UInt128: Encodable {
 
 extension Float: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -399,6 +453,7 @@ extension Float: Encodable {
 
 extension Double: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -409,6 +464,7 @@ extension Double: Encodable {
 
 extension CGFloat: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -419,6 +475,7 @@ extension CGFloat: Encodable {
 
 extension Float16: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -433,6 +490,7 @@ extension Optional: Encodable where Wrapped: Encodable {
     public typealias EncodingContext = Wrapped.EncodingContext
 
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Wrapped.EncodingContext,
@@ -451,6 +509,7 @@ extension Optional: Encodable where Wrapped: Encodable {
 extension Array: Encodable where Element: Encodable {
     public typealias EncodingContext = Element.EncodingContext
 
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout EncodingContext,
@@ -462,6 +521,7 @@ extension Array: Encodable where Element: Encodable {
 extension InlineArray: Encodable where Element: Encodable {
     public typealias EncodingContext = Element.EncodingContext
 
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout EncodingContext,
@@ -475,6 +535,7 @@ extension InlineArray: Encodable where Element: Encodable {
 extension Dictionary: Encodable where Key: CodingKeyRepresentable, Value: Encodable {
     public typealias EncodingContext = Value.EncodingContext
 
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout EncodingContext,
@@ -486,6 +547,7 @@ extension Dictionary: Encodable where Key: CodingKeyRepresentable, Value: Encoda
 extension KeyValuePairs: Encodable where Key: CodingKeyRepresentable, Value: Encodable {
     public typealias EncodingContext = Value.EncodingContext
 
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout EncodingContext,
@@ -500,6 +562,7 @@ extension RawRepresentable where Self: Encodable, RawValue: Encodable {
     public typealias EncodingContext = RawValue.EncodingContext
 
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout RawValue.EncodingContext,
@@ -512,6 +575,7 @@ extension RawRepresentable where Self: Encodable, RawValue: Encodable {
 
 extension Date: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
@@ -524,6 +588,7 @@ extension Date: Encodable {
 
 extension Data: Encodable {
     @inline(always)
+    @inlinable
     public func encode(
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
