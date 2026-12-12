@@ -17,9 +17,14 @@ import FormaCore
 ///     let name: String
 /// }
 /// ```
+///
+/// - Parameters:
+///   - keyStrategy: The strategy used for the string values of the generated
+///     `CodingKeys` enum. Defaults to `.default`, which uses the property names
+///     as-is. Pass `.snakecased` to convert them to snake case.
 @attached(member, names: arbitrary)
 @attached(extension, conformances: FormaCore::Decodable, names: arbitrary)
-public macro Decodable() =
+public macro Decodable(keyStrategy: CodingKeyStrategy = .default) =
     #externalMacro(
         module: "FormaMacroPlugin",
         type: "DecodableMacro",

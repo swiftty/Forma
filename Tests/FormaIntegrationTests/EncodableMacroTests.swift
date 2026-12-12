@@ -117,6 +117,12 @@
     private struct MacroCodableMacroEmptyRecord: Equatable {
     }
 
+    @Codable(keyStrategy: .snakecased)
+    private struct MacroCodableMacroSnakeCaseRecord: Equatable {
+        var userName: String
+        var createdAt: Int
+    }
+
     @Codable
     private struct MacroCodableMacroCustomKeyRecord: Equatable {
         var value: Int
@@ -219,6 +225,14 @@
         let data = try JSONEncoder().encode(MacroCodableMacroEmptyRecord())
         #expect(
             try JSONDecoder().decode(MacroCodableMacroEmptyRecord.self, from: data) == MacroCodableMacroEmptyRecord())
+    }
+
+    @Test
+    private func `codable macro converts keys to snake case`() throws {
+        let value = MacroCodableMacroSnakeCaseRecord(userName: "swift", createdAt: 1)
+        let data = try JSONEncoder().encode(value)
+        #expect(String(decoding: data, as: UTF8.self) == #"{"user_name":"swift","created_at":1}"#)
+        #expect(try JSONDecoder().decode(MacroCodableMacroSnakeCaseRecord.self, from: data) == value)
     }
 
     @Test
