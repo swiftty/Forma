@@ -5,17 +5,12 @@
     struct JSONWriter: ~Copyable {
 
         @usableFromInline
-        var buffer: UnsafeMutablePointer<JSONBuffer>
-
-        /// The nesting depth of the container being written.
-        @usableFromInline
-        var depth: Int
+        let buffer: UnsafeMutablePointer<JSONBuffer>
 
         /// A writer that shares `buffer` without taking ownership of it.
         @inlinable
         init(borrowing buffer: UnsafeMutablePointer<JSONBuffer>) {
             self.buffer = buffer
-            self.depth = 0
         }
 
         /// The written bytes as a UTF-8 string.
@@ -34,26 +29,33 @@
             get {
                 buffer.pointee[index]
             }
-            set {
+            nonmutating set {
                 buffer.pointee[index] = newValue
             }
         }
 
         @inlinable
-        mutating func append(_ byte: UInt8) {
+        func append(_ byte: UInt8) {
             buffer.pointee.append(byte)
         }
 
         /// Appends the bytes of `bytes` in order.
         @inlinable
-        mutating func append(bytes: RawSpan) {
+        func append(bytes: RawSpan) {
             buffer.pointee.append(bytes: bytes)
+        }
+
+        /// Appends `byteCount` bytes from `source`.
+        @inlinable
+        func appendBytes(_ source: UnsafePointer<UInt8>, byteCount: Int) {
+            buffer.pointee.appendBytes(source, byteCount: byteCount)
         }
 
         /// Makes room for at least `minimum` bytes, growing geometrically.
         @inlinable
-        mutating func ensureCapacity(for minimum: Int) {
+        func ensureCapacity(for minimum: Int) {
             buffer.pointee.ensureCapacity(for: minimum)
         }
+
     }
 #endif

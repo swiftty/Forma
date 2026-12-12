@@ -3,6 +3,7 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        @inlinable
         mutating func container(
             body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
         ) throws(EncodingError) {
@@ -45,6 +46,7 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        @inlinable
         mutating func encode<Context: ~Copyable & ~Escapable, each T>(
             with context: inout Context,
             _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),
@@ -71,8 +73,8 @@
                     )
                     isInitial = false
 
-                    session.codingPath.append(.index(index))
-                    defer { session.codingPath.removeLast() }
+                    session.appendCodingPath(.index(index))
+                    defer { session.removeLastCodingPath() }
 
                     // The element encoder shares the session's buffer, so the
                     // bytes it writes are visible to the enclosing generator.

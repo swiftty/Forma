@@ -13,16 +13,19 @@ public struct CodingPath: Sendable, Equatable {
 }
 
 extension CodingPath {
+    @inlinable
     public mutating func append(_ component: Component) {
         components.append(component)
     }
 
+    @inlinable
     public mutating func removeLast() {
         components.removeLast()
     }
 }
 
 extension CodingPath {
+    @inlinable
     public func appending(_ component: Component) -> CodingPath {
         CodingPath(components: components + [component])
     }
@@ -45,6 +48,7 @@ extension CodingPath: CustomStringConvertible {
 }
 
 extension CodingPath.Component {
+    @inlinable
     public init(key: some CodingKey) {
         if let intValue = key.intValue {
             self = .intKey(intValue)
@@ -64,18 +68,33 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     var intValue: Int?
 
     @usableFromInline
+    @inlinable
     init(stringValue: String) {
         self.stringValue = stringValue
         self.intValue = Int(stringValue)
     }
 
+    /// Creates a key with the string and integer representations already known.
+    ///
+    /// Unlike ``init(stringValue:)`` this never parses the string to discover
+    /// an integer value, so it is cheap for the keys produced by
+    /// ``CodingKeyRepresentable`` values.
     @usableFromInline
+    @inlinable
+    init(stringValue: String, intValue: Int?) {
+        self.stringValue = stringValue
+        self.intValue = intValue
+    }
+
+    @usableFromInline
+    @inlinable
     init(intValue: Int) {
         self.stringValue = "\(intValue)"
         self.intValue = intValue
     }
 
     @usableFromInline
+    @inlinable
     init(_ codingKey: any CodingKey) {
         if let intValue = codingKey.intValue {
             self.init(intValue: intValue)
@@ -85,6 +104,7 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     }
 
     @usableFromInline
+    @inlinable
     func convert<Key: CodingKey>(to type: Key.Type) -> Key? {
         intValue.flatMap(Key.init(intValue:)) ?? Key(stringValue: stringValue)
     }

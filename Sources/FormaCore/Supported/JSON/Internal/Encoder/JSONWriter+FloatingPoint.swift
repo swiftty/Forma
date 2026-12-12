@@ -8,7 +8,7 @@
         /// literals `Infinity`, `-Infinity`, and `NaN`, which ``JSONReader``
         /// accepts.
         @inlinable
-        mutating func writeFloatingPoint<T: BinaryFloatingPoint>(_ value: T) {
+        func writeFloatingPoint<T: BinaryFloatingPoint>(_ value: T) {
             if value.isNaN {
                 let string: StaticString = "NaN"
                 writeLiteral(string)

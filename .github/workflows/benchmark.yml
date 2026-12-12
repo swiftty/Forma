@@ -192,8 +192,7 @@ jobs:
           set +e
 
           swift package --package-path Benchmarks benchmark baseline check main pull_request \
-            --format markdown > benchmark-check-encode.md \
-            || echo "No encoder baseline on main yet; it will be checked after this PR is merged." > benchmark-check-encode.md
+            --format markdown > benchmark-check-encode.md
 
           cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
 

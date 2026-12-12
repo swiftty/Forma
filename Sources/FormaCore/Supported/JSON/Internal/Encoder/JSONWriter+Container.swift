@@ -3,7 +3,7 @@
 
         /// Writes the separator that precedes the next element of a container.
         @inlinable
-        mutating func writeElementSeparator(initial: Bool, prettyPrinted: Bool = false) {
+        func writeElementSeparator(initial: Bool, prettyPrinted: Bool = false) {
             if initial {
                 if prettyPrinted {
                     writeNewlineAndIndent()
@@ -18,21 +18,21 @@
 
         /// Writes the opening bracket of a JSON array.
         @inlinable
-        mutating func writeArrayBeginning() {
+        func writeArrayBeginning() {
             append(._leftBracket)
-            depth += 1
+            buffer.pointee.depth += 1
         }
 
         /// Writes the separator between JSON container elements.
         @inlinable
-        mutating func writeComma() {
+        func writeComma() {
             append(._comma)
         }
 
         /// Writes the closing bracket of a JSON array.
         @inlinable
-        mutating func writeArrayEnd(hasElements: Bool = true, prettyPrinted: Bool = false) {
-            depth -= 1
+        func writeArrayEnd(hasElements: Bool = true, prettyPrinted: Bool = false) {
+            buffer.pointee.depth -= 1
             if hasElements, prettyPrinted {
                 writeNewlineAndIndent()
             }
@@ -41,14 +41,14 @@
 
         /// Writes the opening brace of a JSON object.
         @inlinable
-        mutating func writeObjectBeginning() {
+        func writeObjectBeginning() {
             append(._leftBrace)
-            depth += 1
+            buffer.pointee.depth += 1
         }
 
         /// Writes the key/value separator of a JSON object.
         @inlinable
-        mutating func writeColon(prettyPrinted: Bool = false) {
+        func writeColon(prettyPrinted: Bool = false) {
             append(._colon)
             if prettyPrinted {
                 append(._sp)
@@ -57,8 +57,8 @@
 
         /// Writes the closing brace of a JSON object.
         @inlinable
-        mutating func writeObjectEnd(hasElements: Bool = true, prettyPrinted: Bool = false) {
-            depth -= 1
+        func writeObjectEnd(hasElements: Bool = true, prettyPrinted: Bool = false) {
+            buffer.pointee.depth -= 1
             if hasElements, prettyPrinted {
                 writeNewlineAndIndent()
             }
@@ -67,9 +67,9 @@
 
         /// Writes a line break followed by the indentation of the current depth.
         @inlinable
-        mutating func writeNewlineAndIndent() {
+        func writeNewlineAndIndent() {
             append(._newline)
-            var remaining = depth
+            var remaining = buffer.pointee.depth
             while remaining > 0 {
                 append(._sp)
                 append(._sp)
