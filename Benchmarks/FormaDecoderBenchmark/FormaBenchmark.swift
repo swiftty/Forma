@@ -74,6 +74,45 @@ private let recordArrayEscapedKeysData = Data(
         }.joined(separator: ",") + "]").utf8
 )
 
+// Escaped string values take the string parser's ranges-and-unescape path.
+private let escapedStringsData = Data(
+    ("["
+        + (0..<2_000).map { #""item \#($0): line\nquote\"tab\tunicode \u00E9""# }
+        .joined(separator: ",") + "]").utf8
+)
+
+// Raw non-ASCII UTF-8 values take the string parser's scalar-by-scalar path.
+private let unicodeStringsData = Data(
+    ("["
+        + (0..<2_000).map { "\"日本語 \($0) café 😀\"" }.joined(separator: ",") + "]").utf8
+)
+
+private let iso8601DateCount = 1_000
+private let iso8601DatesData = Data(
+    ("["
+        + (0..<iso8601DateCount).map { _ in "\"2020-01-01T00:00:00Z\"" }.joined(separator: ",")
+        + "]").utf8
+)
+
+// Every value after the four known keys has to be skipped by the keyed container.
+private let recordWithUnknownKeysData = Data(
+    ("{\"id\":1,\"name\":\"user\",\"isActive\":true,\"score\":1.5"
+        + (0..<2_000).map { ",\"unknown\($0)\":{\"nested\":[1,2,3]}" }.joined()
+        + "}").utf8
+)
+
+// JSON5 features: comments, unquoted and single-quoted keys, hexadecimal
+// numbers and a trailing comma.
+private let intDictionaryJSON5Data = Data(
+    ("{\n  // JSON5 features\n"
+        + (0..<2_000).map { index in
+            let key = index.isMultiple(of: 2) ? "key\(index)" : "'key\(index)'"
+            let value = index.isMultiple(of: 3) ? "0x\(String(index, radix: 16))" : "\(index)"
+            return "  \(key): \(value),"
+        }.joined(separator: "\n")
+        + "\n}").utf8
+)
+
 let benchmarks: @Sendable () -> Void = {
 
     // Keep the measurement windows as short as possible while still collecting
@@ -171,6 +210,79 @@ let benchmarks: @Sendable () -> Void = {
             let result = try! Foundation::JSONDecoder()
                 .decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
             blackHole(result)
+        }
+    }
+
+    Benchmark("Forma strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Forma::JSONDecoder().decode([String].self, from: escapedStringsData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Foundation::JSONDecoder().decode([String].self, from: escapedStringsData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Forma strings unicode", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Forma::JSONDecoder().decode([String].self, from: unicodeStringsData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation strings unicode", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Foundation::JSONDecoder().decode([String].self, from: unicodeStringsData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Forma recordWithUnknownKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Forma::JSONDecoder()
+                .decode(BenchmarkRecord.self, from: recordWithUnknownKeysData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation recordWithUnknownKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Foundation::JSONDecoder()
+                .decode(BenchmarkRecord.self, from: recordWithUnknownKeysData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Forma json5 intDictionary", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Forma::JSONDecoder()
+                .decode([String: Int].self, from: intDictionaryJSON5Data)
+            blackHole(result)
+        }
+    }
+
+    do {
+        let iso8601Options = Forma::JSONDecoder.Options(dateDecodingStrategy: .iso8601)
+
+        Benchmark("Forma dates iso8601", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONDecoder(options: iso8601Options)
+                    .decode([Date].self, from: iso8601DatesData)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation dates iso8601", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let decoder = Foundation::JSONDecoder()
+                decoder.dateDecodingStrategy = .iso8601
+                let result = try! decoder.decode([Date].self, from: iso8601DatesData)
+                blackHole(result)
+            }
         }
     }
 

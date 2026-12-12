@@ -56,6 +56,15 @@ private let intDictionary: [String: Int] = Dictionary(
     uniqueKeysWithValues: (0..<2_000).map { ("key\($0)", $0) }
 )
 
+// Quotes, control characters and non-ASCII text all take the escaping path.
+private let escapedStrings: [String] = (0..<2_000).map { index in
+    "item \(index): line\nquote\"tab\tunicode é"
+}
+
+private let dates: [Date] = (0..<1_000).map { index in
+    Date(timeIntervalSince1970: TimeInterval(index))
+}
+
 let benchmarks: @Sendable () -> Void = {
 
     // Keep the measurement windows as short as possible while still collecting
@@ -98,6 +107,100 @@ let benchmarks: @Sendable () -> Void = {
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONEncoder().encode(intDictionary)
             blackHole(result)
+        }
+    }
+
+    Benchmark("FormaEncoder strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Forma::JSONEncoder().encode(escapedStrings)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Foundation strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! Foundation::JSONEncoder().encode(escapedStrings)
+            blackHole(result)
+        }
+    }
+
+    do {
+        let prettyPrintedOptions = Forma::JSONEncoder.Options(outputFormatting: .prettyPrinted)
+
+        Benchmark("FormaEncoder recordArray prettyPrinted", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONEncoder(options: prettyPrintedOptions).encode(recordArray)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation recordArray prettyPrinted", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let encoder = Foundation::JSONEncoder()
+                encoder.outputFormatting = .prettyPrinted
+                let result = try! encoder.encode(recordArray)
+                blackHole(result)
+            }
+        }
+    }
+
+    do {
+        let sortedKeysOptions = Forma::JSONEncoder.Options(outputFormatting: .sortedKeys)
+
+        Benchmark("FormaEncoder intDictionary sortedKeys", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONEncoder(options: sortedKeysOptions).encode(intDictionary)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation intDictionary sortedKeys", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let encoder = Foundation::JSONEncoder()
+                encoder.outputFormatting = .sortedKeys
+                let result = try! encoder.encode(intDictionary)
+                blackHole(result)
+            }
+        }
+    }
+
+    do {
+        let snakeCaseOptions = Forma::JSONEncoder.Options(keyEncodingStrategy: .convertToSnakeCase)
+
+        Benchmark("FormaEncoder recordArray convertToSnakeCase", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONEncoder(options: snakeCaseOptions).encode(recordArray)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation recordArray convertToSnakeCase", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let encoder = Foundation::JSONEncoder()
+                encoder.keyEncodingStrategy = .convertToSnakeCase
+                let result = try! encoder.encode(recordArray)
+                blackHole(result)
+            }
+        }
+    }
+
+    do {
+        let iso8601Options = Forma::JSONEncoder.Options(dateEncodingStrategy: .iso8601)
+
+        Benchmark("FormaEncoder dates iso8601", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONEncoder(options: iso8601Options).encode(dates)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation dates iso8601", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let encoder = Foundation::JSONEncoder()
+                encoder.dateEncodingStrategy = .iso8601
+                let result = try! encoder.encode(dates)
+                blackHole(result)
+            }
         }
     }
 
