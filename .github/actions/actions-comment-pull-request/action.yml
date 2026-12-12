@@ -21,7 +21,6 @@ runs:
     - name: Comment on pull request
       shell: bash
       env:
-        GH_TOKEN: ${{ github.token }}
         MESSAGE: ${{ inputs.message }}
         COMMENT_KEY: ${{ inputs.comment-key }}
         ATTACH: ${{ inputs.attach }}

@@ -133,6 +133,8 @@ jobs:
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
         uses: $/.github/actions/actions-comment-pull-request
+        env:
+          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
         with:
           comment-key: performance-report
           attach: ${{ steps.plots.outputs.attach }}
@@ -280,6 +282,8 @@ jobs:
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
         uses: $/.github/actions/actions-comment-pull-request
+        env:
+          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
         with:
           comment-key: performance-report-encode
           attach: ${{ steps.plots.outputs.attach }}
