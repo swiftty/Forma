@@ -17,50 +17,6 @@
         }
     }
 
-    // MARK: - specialized forwarding
-
-    // The protocol requirement is reached through an existential, which forces the
-    // generic pack body to run without specialization (runtime tuple metadata,
-    // value-witness copies and generic metadata instantiation). For the JSON
-    // container the concrete type is known, and this overload is resolved
-    // statically by the compiler. It re-enters the specialized implementation and
-    // therefore keeps the type-erased API but restores static specialization.
-    extension AnyKeyedDecodingContainer {
-
-        @inlinable
-        @inline(always)
-        @_lifetime(self: copy self)
-        public mutating func decode<each T, U: ~Copyable>(
-            to body: (repeat each T) -> U,
-            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-        ) throws(DecodingError) -> U {
-            guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
-                var context: Void = ()
-                return try inner.decode(with: &context, to: body, (repeat each props))
-            }
-
-            // Progress is kept in the shared `session`, so the copy returned by
-            // the cast already observes every mutation and there is nothing to
-            // write back into the existential.
-            return try jsonContainer.decode(to: body, (repeat each props))
-        }
-
-        @inlinable
-        @inline(always)
-        @_lifetime(self: copy self)
-        public mutating func decode<each T, U: ~Copyable>(
-            with context: inout Void,
-            to body: (repeat each T) -> U,
-            _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-        ) throws(DecodingError) -> U {
-            guard var jsonContainer = inner as? JSONKeyedDecodingContainer<Key> else {
-                return try inner.decode(with: &context, to: body, (repeat each props))
-            }
-
-            return try jsonContainer.decode(with: &context, to: body, (repeat each props))
-        }
-    }
-
     @usableFromInline
     struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
 
@@ -298,6 +254,7 @@
         /// discriminator in the input.
         @usableFromInline
         @_lifetime(self: copy self)
+        @inlinable
         mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
             with context: inout Context,
             _ type: Discriminator.Type,
@@ -487,6 +444,7 @@
 
         @usableFromInline
         @_lifetime(self: copy self)
+        @inlinable
         mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
             with context: inout Context,
             _ type: Discriminator.Type,
