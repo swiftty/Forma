@@ -3,7 +3,6 @@ name: performance
 on:
   pull_request:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -70,6 +69,28 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           exit 0
+      - name: Export percentile data
+        run: |
+          swift package --package-path Benchmarks benchmark baseline read \
+            main pull_request \
+            --target FormaDecoderBenchmark \
+            --format histogramPercentiles \
+            --path "${{ runner.temp }}/benchmark-percentiles-decode" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-decode" \
+            "${{ runner.temp }}/benchmark-plots-decode")"
+
+          echo "$files"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
         id: comment
         shell: bash
@@ -79,6 +100,7 @@ jobs:
         uses: $/.github/actions/actions-comment-pull-request
         with:
           comment-key: performance-report
+          attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
 
@@ -102,7 +124,7 @@ jobs:
         run: |
           swift package --package-path Benchmarks \
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request-encode --target FormaEncoderBenchmark --no-progress --quiet
+            benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
       - name: Update main baseline
         run: |
           git checkout main
@@ -111,7 +133,7 @@ jobs:
           if [ -d Benchmarks/FormaEncoderBenchmark ]; then
             swift package --package-path Benchmarks \
               --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-              benchmark baseline update main-encode --target FormaEncoderBenchmark --no-progress --quiet
+              benchmark baseline update main --target FormaEncoderBenchmark --no-progress --quiet
           else
             echo "FormaEncoderBenchmark does not exist on main yet; skipping."
           fi
@@ -120,7 +142,7 @@ jobs:
         run: |
           git checkout -
 
-          swift package --package-path Benchmarks benchmark baseline compare main-encode pull_request-encode \
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
             --format markdown \
             --no-progress \
             --quiet > benchmark-compare-encode.md \
@@ -139,7 +161,7 @@ jobs:
         run: |
           set +e
 
-          swift package --package-path Benchmarks benchmark baseline check main-encode pull_request-encode \
+          swift package --package-path Benchmarks benchmark baseline check main pull_request \
             --format markdown > benchmark-check-encode.md \
             || echo "No encoder baseline on main yet; it will be checked after this PR is merged." > benchmark-check-encode.md
 
@@ -152,6 +174,33 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
           exit 0
+      - name: Export percentile data
+        run: |
+          baselines=(pull_request)
+          if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
+            baselines=(main pull_request)
+          fi
+
+          swift package --package-path Benchmarks benchmark baseline read \
+            "${baselines[@]}" \
+            --target FormaEncoderBenchmark \
+            --format histogramPercentiles \
+            --path "${{ runner.temp }}/benchmark-percentiles-encode" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-encode" \
+            "${{ runner.temp }}/benchmark-plots-encode")"
+
+          echo "$files"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
         id: comment
         shell: bash
@@ -161,6 +210,7 @@ jobs:
         uses: $/.github/actions/actions-comment-pull-request
         with:
           comment-key: performance-report-encode
+          attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
 
