@@ -1,12 +1,13 @@
 public import protocol Swift::Decodable
 public import protocol Swift::Decoder
+public import protocol Swift::Encodable
 package import Forma
 
 /// A decoded OpenAPI 3.0 document.
 ///
 /// See <https://spec.openapis.org/oas/v3.0.1.html>.
-@Decodable
-package struct OpenAPIDocument: Swift::Decodable {
+@Codable
+package struct OpenAPIDocument: Swift::Decodable, Swift::Encodable {
     package var openapi: String
     package var info: OpenAPIDocument.Info
     package var servers: [OpenAPIDocument.Server]?
@@ -17,11 +18,11 @@ package struct OpenAPIDocument: Swift::Decodable {
     package var externalDocs: OpenAPIDocument.ExternalDocs?
 }
 
-// The `@Decodable` expansions of nested declarations are emitted at file
+// The `@Codable` expansions of nested declarations are emitted at file
 // scope, so stored property types are qualified with `OpenAPIDocument`.
 extension OpenAPIDocument {
-    @Decodable
-    package struct Info: Swift::Decodable {
+    @Codable
+    package struct Info: Swift::Decodable, Swift::Encodable {
         package var title: String
         package var description: String?
         package var termsOfService: String?
@@ -30,28 +31,28 @@ extension OpenAPIDocument {
         package var version: String
     }
 
-    @Decodable
-    package struct Contact: Swift::Decodable {
+    @Codable
+    package struct Contact: Swift::Decodable, Swift::Encodable {
         package var name: String?
         package var url: String?
         package var email: String?
     }
 
-    @Decodable
-    package struct License: Swift::Decodable {
+    @Codable
+    package struct License: Swift::Decodable, Swift::Encodable {
         package var name: String
         package var url: String?
     }
 
-    @Decodable
-    package struct Server: Swift::Decodable {
+    @Codable
+    package struct Server: Swift::Decodable, Swift::Encodable {
         package var url: String
         package var description: String?
         package var variables: KeyValuePairs<String, OpenAPIDocument.ServerVariable>?
     }
 
-    @Decodable
-    package struct ServerVariable: Swift::Decodable {
+    @Codable
+    package struct ServerVariable: Swift::Decodable, Swift::Encodable {
         package var enumeration: [String]?
         package var defaultValue: String?
         package var description: String?
@@ -63,8 +64,8 @@ extension OpenAPIDocument {
         }
     }
 
-    @Decodable
-    package struct PathItem: Swift::Decodable {
+    @Codable
+    package struct PathItem: Swift::Decodable, Swift::Encodable {
         package var ref: String?
         package var summary: String?
         package var description: String?
@@ -96,8 +97,8 @@ extension OpenAPIDocument {
         }
     }
 
-    @Decodable
-    package struct Operation: Swift::Decodable {
+    @Codable
+    package struct Operation: Swift::Decodable, Swift::Encodable {
         package var tags: [String]?
         package var summary: String?
         package var description: String?
@@ -112,8 +113,8 @@ extension OpenAPIDocument {
         package var servers: [OpenAPIDocument.Server]?
     }
 
-    @Decodable
-    package struct Parameter: Swift::Decodable {
+    @Codable
+    package struct Parameter: Swift::Decodable, Swift::Encodable {
         package var name: String
         package var location: String
         package var description: String?
@@ -145,23 +146,23 @@ extension OpenAPIDocument {
         }
     }
 
-    @Decodable
-    package struct RequestBody: Swift::Decodable {
+    @Codable
+    package struct RequestBody: Swift::Decodable, Swift::Encodable {
         package var description: String?
         package var content: KeyValuePairs<String, OpenAPIDocument.MediaType>
         package var required: Bool?
     }
 
-    @Decodable
-    package struct MediaType: Swift::Decodable {
+    @Codable
+    package struct MediaType: Swift::Decodable, Swift::Encodable {
         package var schema: OpenAPIDocument.Schema?
         package var example: String?
         package var examples: KeyValuePairs<String, OpenAPIDocument.Example>?
         package var encoding: KeyValuePairs<String, OpenAPIDocument.Encoding>?
     }
 
-    @Decodable
-    package struct Encoding: Swift::Decodable {
+    @Codable
+    package struct Encoding: Swift::Decodable, Swift::Encodable {
         package var contentType: String?
         package var headers: KeyValuePairs<String, OpenAPIDocument.Header>?
         package var style: String?
@@ -169,16 +170,16 @@ extension OpenAPIDocument {
         package var allowReserved: Bool?
     }
 
-    @Decodable
-    package struct Response: Swift::Decodable {
+    @Codable
+    package struct Response: Swift::Decodable, Swift::Encodable {
         package var description: String
         package var headers: KeyValuePairs<String, OpenAPIDocument.Header>?
         package var content: KeyValuePairs<String, OpenAPIDocument.MediaType>?
         package var links: KeyValuePairs<String, OpenAPIDocument.Link>?
     }
 
-    @Decodable
-    package struct Header: Swift::Decodable {
+    @Codable
+    package struct Header: Swift::Decodable, Swift::Encodable {
         package var description: String?
         package var required: Bool?
         package var deprecated: Bool?
@@ -192,16 +193,16 @@ extension OpenAPIDocument {
         package var content: KeyValuePairs<String, OpenAPIDocument.MediaType>?
     }
 
-    @Decodable
-    package struct Example: Swift::Decodable {
+    @Codable
+    package struct Example: Swift::Decodable, Swift::Encodable {
         package var summary: String?
         package var description: String?
         package var value: String?
         package var externalValue: String?
     }
 
-    @Decodable
-    package struct Link: Swift::Decodable {
+    @Codable
+    package struct Link: Swift::Decodable, Swift::Encodable {
         package var operationRef: String?
         package var operationId: String?
         package var parameters: [String: String]?
@@ -209,8 +210,8 @@ extension OpenAPIDocument {
         package var server: OpenAPIDocument.Server?
     }
 
-    @Decodable
-    package struct Components: Swift::Decodable {
+    @Codable
+    package struct Components: Swift::Decodable, Swift::Encodable {
         package var schemas: KeyValuePairs<String, OpenAPIDocument.Schema>?
         package var responses: KeyValuePairs<String, OpenAPIDocument.Response>?
         package var parameters: KeyValuePairs<String, OpenAPIDocument.Parameter>?
@@ -226,8 +227,8 @@ extension OpenAPIDocument {
     ///
     /// Every field is optional because `Schema Object` fields are optional and
     /// because a schema may consist solely of a `$ref`.
-    @Decodable
-    package struct Schema: Swift::Decodable {
+    @Codable
+    package struct Schema: Swift::Decodable, Swift::Encodable {
         package var ref: String?
         package var title: String?
         package var description: String?
@@ -294,14 +295,14 @@ extension OpenAPIDocument {
         }
     }
 
-    @Decodable
-    package struct Discriminator: Swift::Decodable {
+    @Codable
+    package struct Discriminator: Swift::Decodable, Swift::Encodable {
         package var propertyName: String
         package var mapping: [String: String]?
     }
 
-    @Decodable
-    package struct XML: Swift::Decodable {
+    @Codable
+    package struct XML: Swift::Decodable, Swift::Encodable {
         package var name: String?
         package var namespace: String?
         package var prefix: String?
@@ -309,8 +310,8 @@ extension OpenAPIDocument {
         package var wrapped: Bool?
     }
 
-    @Decodable
-    package struct SecurityScheme: Swift::Decodable {
+    @Codable
+    package struct SecurityScheme: Swift::Decodable, Swift::Encodable {
         package var type: String
         package var description: String?
         package var name: String?
@@ -332,31 +333,31 @@ extension OpenAPIDocument {
         }
     }
 
-    @Decodable
-    package struct OAuthFlows: Swift::Decodable {
+    @Codable
+    package struct OAuthFlows: Swift::Decodable, Swift::Encodable {
         package var implicit: OpenAPIDocument.OAuthFlow?
         package var password: OpenAPIDocument.OAuthFlow?
         package var clientCredentials: OpenAPIDocument.OAuthFlow?
         package var authorizationCode: OpenAPIDocument.OAuthFlow?
     }
 
-    @Decodable
-    package struct OAuthFlow: Swift::Decodable {
+    @Codable
+    package struct OAuthFlow: Swift::Decodable, Swift::Encodable {
         package var authorizationUrl: String?
         package var tokenUrl: String?
         package var refreshUrl: String?
         package var scopes: [String: String]?
     }
 
-    @Decodable
-    package struct Tag: Swift::Decodable {
+    @Codable
+    package struct Tag: Swift::Decodable, Swift::Encodable {
         package var name: String
         package var description: String?
         package var externalDocs: OpenAPIDocument.ExternalDocs?
     }
 
-    @Decodable
-    package struct ExternalDocs: Swift::Decodable {
+    @Codable
+    package struct ExternalDocs: Swift::Decodable, Swift::Encodable {
         package var description: String?
         package var url: String
     }

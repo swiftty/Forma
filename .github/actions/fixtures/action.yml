@@ -9,7 +9,7 @@ runs:
         with:
           path: |
             tmp/openapi.oas.json
-          key: aopenapi.oas.json-${{ hashFiles('Benchmarks/FormaDecoderBenchmark/Internal/OpenAPIDocument/OpenAPIDocument.swift') }}
+          key: aopenapi.oas.json-${{ hashFiles('Benchmarks/FormaBenchmarkSupport/OpenAPIDocument/OpenAPIDocument.swift') }}
       - name: Download openapi spec
         if: steps.cache.outputs.cache-hit != 'true'
         id: openapi_spec

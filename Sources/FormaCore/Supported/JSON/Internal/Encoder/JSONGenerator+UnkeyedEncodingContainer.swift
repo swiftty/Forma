@@ -1,9 +1,8 @@
 #if SupportJSON
     extension JSONGenerator {
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func container(
             body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
         ) throws(EncodingError) {
@@ -44,9 +43,8 @@
             self.isInitial = true
         }
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func encode<Context: ~Copyable & ~Escapable, each T>(
             with context: inout Context,
             _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),

@@ -81,14 +81,12 @@
             }
 
             /// Appends `component` to the coding path.
-            @usableFromInline
             @inlinable
             func appendCodingPath(_ component: CodingPath.Component) {
                 codingPathStorage.pointee.append(component)
             }
 
             /// Removes the last coding path component.
-            @usableFromInline
             @inlinable
             func removeLastCodingPath() {
                 codingPathStorage.pointee.removeLast()
@@ -97,19 +95,16 @@
     }
 
     extension JSONGenerator.Session {
-        @usableFromInline
         @inlinable
         var isPrettyPrinted: Bool {
             options.pointee.outputFormatting.contains(.prettyPrinted)
         }
 
-        @usableFromInline
         @inlinable
         var isSortedKeys: Bool {
             options.pointee.outputFormatting.contains(.sortedKeys)
         }
 
-        @usableFromInline
         @inlinable
         var isDefaultKeyStrategy: Bool {
             if case .useDefaultKeys = options.pointee.keyEncodingStrategy {
@@ -119,7 +114,6 @@
         }
 
         /// Converts `key` with the configured ``JSONEncoder/Options/KeyEncodingStrategy``.
-        @usableFromInline
         @inlinable
         func convertedKey(_ key: some CodingKey) -> AnyCodingKey {
             switch options.pointee.keyEncodingStrategy {
@@ -138,7 +132,6 @@
     }
 
     extension JSONGenerator {
-        @usableFromInline
         @inlinable
         mutating func encode<T>(
             _ value: borrowing T,
@@ -148,7 +141,6 @@
             try value.encode(to: &self, with: &context)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode<Element>(
             _ value: [Element],
@@ -168,7 +160,6 @@
             session.writer.writeArrayEnd(hasElements: !value.isEmpty, prettyPrinted: session.isPrettyPrinted)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode<let size: Int, Element>(
             _ value: InlineArray<size, Element>,
@@ -185,7 +176,6 @@
             session.writer.writeArrayEnd(hasElements: size > 0, prettyPrinted: session.isPrettyPrinted)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode<Key, Value>(
             _ value: [Key: Value],
@@ -222,7 +212,6 @@
         }
 
         /// Writes one member of a JSON object.
-        @usableFromInline
         @inlinable
         mutating func encodeObjectEntry<Key: CodingKeyRepresentable, Value: Encodable>(
             key: Key,
@@ -263,7 +252,6 @@
             try encode(element, with: &context)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode<Key, Value>(
             _ value: KeyValuePairs<Key, Value>,
@@ -299,122 +287,102 @@
             session.writer.writeObjectEnd(hasElements: !isInitial, prettyPrinted: session.isPrettyPrinted)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Bool) throws(EncodingError) {
             session.writer.writeBool(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int8) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int16) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int32) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int64) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Int128) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt8) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt16) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt32) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt64) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: UInt128) throws(EncodingError) {
             session.writer.writeInteger(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Float) throws(EncodingError) {
             session.writer.writeFloatingPoint(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Double) throws(EncodingError) {
             session.writer.writeFloatingPoint(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: CGFloat) throws(EncodingError) {
             session.writer.writeFloatingPoint(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Float16) throws(EncodingError) {
             session.writer.writeFloatingPoint(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: String) throws(EncodingError) {
             session.writer.writeString(value)
         }
 
-        @usableFromInline
         @inlinable
         mutating func encodeNil() throws(EncodingError) {
             session.writer.writeNull()
         }
 
         /// Encodes `value` with the configured ``JSONEncoder/Options/DateEncodingStrategy``.
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Date) throws(EncodingError) {
             switch session.options.pointee.dateEncodingStrategy {
@@ -442,7 +410,6 @@
         }
 
         /// Encodes `value` with the configured ``JSONEncoder/Options/DataEncodingStrategy``.
-        @usableFromInline
         @inlinable
         mutating func encode(_ value: Data) throws(EncodingError) {
             switch session.options.pointee.dataEncodingStrategy {

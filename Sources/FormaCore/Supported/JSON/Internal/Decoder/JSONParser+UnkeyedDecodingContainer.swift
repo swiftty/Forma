@@ -43,7 +43,6 @@
             return try decode(with: &context, to: body, (repeat each props))
         }
 
-        @usableFromInline
         @_lifetime(self: copy self)
         @inlinable
         mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(

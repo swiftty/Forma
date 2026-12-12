@@ -252,9 +252,8 @@
         /// is recorded as a byte range instead of being decoded, so the fields
         /// selected by `body` can be decoded even when they precede the
         /// discriminator in the input.
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
             with context: inout Context,
             _ type: Discriminator.Type,
@@ -442,9 +441,8 @@
             return value
         }
 
-        @usableFromInline
-        @_lifetime(self: copy self)
         @inlinable
+        @_lifetime(self: copy self)
         mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
             with context: inout Context,
             _ type: Discriminator.Type,

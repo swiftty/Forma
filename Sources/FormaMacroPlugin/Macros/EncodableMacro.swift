@@ -151,29 +151,31 @@ private extension EncodableMacro {
             "    to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,",
             "    with context: inout EncodingContext",
             ") throws(Forma::EncodingError) {",
-            "    _ = try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in",
+            "    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in",
         ]
-        if properties.count == 1 {
-            // Swift cannot infer a single-element pack from a tuple literal,
-            // so the element is encoded directly as a workaround.
-            let property = properties[0]
-            lines.append(
-                "        try container.encode(with: &context, (key: .\(property.name), value: .encode(self.\(property.name))))"
-            )
-        } else {
+
+        if properties.isEmpty {
             lines.append(contentsOf: [
                 "        try container.encode(",
                 "            with: &context,",
                 "            (",
-            ])
-            for property in properties {
-                lines.append("                (key: .\(property.name), value: .encode(self.\(property.name))),")
-            }
-            lines.append(contentsOf: [
                 "            ),",
                 "        )",
             ])
+        } else {
+            // One property per call. Encoding all properties as a single pack
+            // makes the type checker solve the overloads of every element at
+            // once; with many deeply nested (for example recursive) property
+            // types it gives up with "unable to type-check this expression in
+            // reasonable time". Single calls also measured no slower than
+            // packs on the OpenAPI encoding benchmark.
+            for property in properties {
+                lines.append(
+                    "        try container.encode(with: &context, (key: .\(property.name), value: .encode(self.\(property.name))))"
+                )
+            }
         }
+
         lines.append(contentsOf: [
             "    }",
             "}",

@@ -353,7 +353,6 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
             case json(JSONKeyedDecodingContainer<Key>)
             case deferred(DeferredJSONKeyedDecodingContainer<Key>)
 
-            @usableFromInline
             @inlinable
             var codingPath: CodingPath {
                 switch self {
