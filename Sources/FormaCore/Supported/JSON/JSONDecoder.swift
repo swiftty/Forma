@@ -107,9 +107,11 @@
             try withUnsafePointer(to: options) { options throws(DecodingError) in
                 try data.withUnsafeBytes { data throws(DecodingError) in
                     let source = Source(bytes: data, isKnownUTF8: true)
-                    let reader = JSONReader(source: source, cursor: .zero)
-                    var parser = JSONParser(reader: reader, options: options)
-                    return try parser.decode(type)
+                    var reader = JSONReader(source: source, cursor: .zero)
+                    return try withUnsafeMutablePointer(to: &reader) { reader throws(DecodingError) in
+                        var parser = JSONParser(reader: reader, options: options)
+                        return try parser.decode(type)
+                    }
                 }
             }
         }
@@ -123,9 +125,11 @@
             try withUnsafePointer(to: options) { options throws(DecodingError) in
                 try data.withUnsafeBytes { data throws(DecodingError) in
                     let source = Source(bytes: data, isKnownUTF8: true)
-                    let reader = JSONReader(source: source, cursor: .zero)
-                    var parser = JSONParser(reader: reader, options: options)
-                    return try parser.decode(type, with: &context)
+                    var reader = JSONReader(source: source, cursor: .zero)
+                    return try withUnsafeMutablePointer(to: &reader) { reader throws(DecodingError) in
+                        var parser = JSONParser(reader: reader, options: options)
+                        return try parser.decode(type, with: &context)
+                    }
                 }
             }
         }

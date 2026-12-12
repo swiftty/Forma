@@ -89,8 +89,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var reader = session.reader
-            defer { session.reader = reader }
+            var reader = session.reader.pointee
+            defer { session.reader.pointee = reader }
             // Property decoders stay in the pack and are selected while expanding
             // it, which avoids erasing each property to a closure. Results live in
             // a stack buffer: a keyed container is created for every object in the
@@ -147,7 +147,7 @@
                             wildcardComponent = .stringKey(wildcardKey)
                         }
 
-                        session.reader = reader
+                        session.reader.pointee = reader
                         var valueParser = JSONParser(session: session)
                         var erasedDecoder: any Decoder & ~Escapable = valueParser
                         var position: Int?
@@ -210,7 +210,7 @@
                         continue
                     }
 
-                    session.reader = reader
+                    session.reader.pointee = reader
                     var valueParser = JSONParser(session: session)
                     var erasedDecoder: any Decoder & ~Escapable = valueParser
                     var position: Int?
@@ -290,8 +290,8 @@
         ) throws(DecodingError) -> Result
         where Discriminator.DecodingContext == Context {
             let session = self.session
-            var reader = session.reader
-            defer { session.reader = reader }
+            var reader = session.reader.pointee
+            defer { session.reader.pointee = reader }
 
             // ``Decoder/container(keyedBy:body:)`` has already consumed the
             // opening brace of the object.
@@ -337,7 +337,7 @@
                     session.push(.init(key: hintKey))
                     defer { session.pop() }
 
-                    session.reader = reader
+                    session.reader.pointee = reader
                     var parser = JSONParser(session: session)
                     discriminator = try parser.decode(Discriminator.self, with: &context)
                     reader = parser.reader
@@ -436,7 +436,7 @@
                 if let value = (nil as Any?) as? Value {
                     return value
                 }
-                let location = session.reader.source.location(at: end)
+                let location = session.reader.pointee.source.location(at: end)
                 throw .dataCorrupted(
                     .init(
                         codingPath: session.codingPath.appending(.init(key: hintKey)),

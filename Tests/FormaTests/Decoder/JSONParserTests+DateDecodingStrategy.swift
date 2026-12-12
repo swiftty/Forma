@@ -40,8 +40,10 @@
     ) throws(DecodingError) -> Date {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                return try parser.decode(Date.self)
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    return try parser.decode(Date.self)
+                }
             }
         }
     }
@@ -52,8 +54,10 @@
     ) throws(DecodingError) -> DateAndValue {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                return try parser.decode(DateAndValue.self)
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    return try parser.decode(DateAndValue.self)
+                }
             }
         }
     }

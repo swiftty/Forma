@@ -36,8 +36,10 @@
     ) throws(DecodingError) -> Data {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                return try parser.decode(Data.self)
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    return try parser.decode(Data.self)
+                }
             }
         }
     }
@@ -48,8 +50,10 @@
     ) throws(DecodingError) -> DataAndValue {
         try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                return try parser.decode(DataAndValue.self)
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    return try parser.decode(DataAndValue.self)
+                }
             }
         }
     }

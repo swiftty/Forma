@@ -41,12 +41,14 @@
         let options = JSONDecoder.Options()
         withUnsafePointer(to: options) { options in
             withReader(input) { reader in
-                var parser = JSONParser(reader: reader, options: options)
-                do throws(DecodingError) {
-                    _ = try parser.decode(CodingPathOuter.self)
-                    Issue.record("Expected decoding to fail")
-                } catch {
-                    #expect(error.codingPath.components == [.stringKey("a"), .stringKey("b")])
+                withUnsafeMutablePointer(to: &reader) { pointer in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    do throws(DecodingError) {
+                        _ = try parser.decode(CodingPathOuter.self)
+                        Issue.record("Expected decoding to fail")
+                    } catch {
+                        #expect(error.codingPath.components == [.stringKey("a"), .stringKey("b")])
+                    }
                 }
             }
         }
@@ -58,12 +60,14 @@
         let options = JSONDecoder.Options()
         withUnsafePointer(to: options) { options in
             withReader(input) { reader in
-                var parser = JSONParser(reader: reader, options: options)
-                do throws(DecodingError) {
-                    _ = try parser.decode([Int].self)
-                    Issue.record("Expected decoding to fail")
-                } catch {
-                    #expect(error.codingPath.components == [.index(1)])
+                withUnsafeMutablePointer(to: &reader) { pointer in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    do throws(DecodingError) {
+                        _ = try parser.decode([Int].self)
+                        Issue.record("Expected decoding to fail")
+                    } catch {
+                        #expect(error.codingPath.components == [.index(1)])
+                    }
                 }
             }
         }
@@ -75,12 +79,14 @@
         let options = JSONDecoder.Options()
         withUnsafePointer(to: options) { options in
             withReader(input) { reader in
-                var parser = JSONParser(reader: reader, options: options)
-                do throws(DecodingError) {
-                    _ = try parser.decode([String: Int].self)
-                    Issue.record("Expected decoding to fail")
-                } catch {
-                    #expect(error.codingPath.components == [.stringKey("a")])
+                withUnsafeMutablePointer(to: &reader) { pointer in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    do throws(DecodingError) {
+                        _ = try parser.decode([String: Int].self)
+                        Issue.record("Expected decoding to fail")
+                    } catch {
+                        #expect(error.codingPath.components == [.stringKey("a")])
+                    }
                 }
             }
         }
@@ -92,12 +98,14 @@
         let options = JSONDecoder.Options()
         withUnsafePointer(to: options) { options in
             withReader(input) { reader in
-                var parser = JSONParser(reader: reader, options: options)
-                do throws(DecodingError) {
-                    _ = try parser.decode([Int: Int].self)
-                    Issue.record("Expected decoding to fail")
-                } catch {
-                    #expect(error.codingPath.components == [.intKey(1)])
+                withUnsafeMutablePointer(to: &reader) { pointer in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    do throws(DecodingError) {
+                        _ = try parser.decode([Int: Int].self)
+                        Issue.record("Expected decoding to fail")
+                    } catch {
+                        #expect(error.codingPath.components == [.intKey(1)])
+                    }
                 }
             }
         }
