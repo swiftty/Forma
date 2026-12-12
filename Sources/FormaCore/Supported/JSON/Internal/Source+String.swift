@@ -12,8 +12,21 @@
         /// Reads `count` hexadecimal digits starting at `cursor`.
         @usableFromInline
         func readHexValue(at cursor: Cursor, count: Int) throws(JSONError) -> UInt32 {
-            var value: UInt32 = 0
+            let start = cursor.value
+            if _fastPath(start >= 0 && count <= 8 && start + count <= bytes.count) {
+                var value: UInt32 = 0
+                var offset = 0
+                while offset < count, let digit = bytes[start + offset]._hexDigitValue {
+                    value = (value << 4) | UInt32(digit)
+                    offset += 1
+                }
+                if _fastPath(offset == count) {
+                    return value
+                }
+            }
 
+            // Slow path: report the offending digit's location.
+            var value: UInt32 = 0
             for offset in 0..<count {
                 let digitCursor = cursor.incremented(by: offset)
                 guard let digit = self[digitCursor]?._hexDigitValue else {
@@ -102,56 +115,79 @@
             in range: Range<Cursor>,
             to bytes: inout [UInt8],
         ) throws(JSONError) {
+            let scalarValue = try _decodedEscapeScalar(escaped, from: &cursor, in: range)
+            _appendUnicodeScalar(scalarValue, to: &bytes)
+        }
+
+        /// Returns the Unicode scalar value of an escape sequence.
+        ///
+        /// `cursor` points at the escaped character. It is advanced past the whole
+        /// escape sequence. Unpaired surrogates yield U+FFFD, matching the
+        /// replacement behavior of ``_appendEscapeSequence(_:from:in:to:)``.
+        @usableFromInline
+        func _decodedEscapeScalar(
+            _ escaped: Unicode.Scalar,
+            from cursor: inout Cursor,
+            in range: Range<Cursor>,
+        ) throws(JSONError) -> UInt32 {
             switch escaped {
             case ._doubleQuote:
-                bytes.append(._doubleQuote)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x22
 
             case ._singleQuote:
-                bytes.append(._singleQuote)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x27
 
             case ._backSlash:
-                bytes.append(._backSlash)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x5C
 
             case ._slash:
-                bytes.append(._slash)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x2F
 
             case ._b:
-                bytes.append(0x08)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x08
 
             case ._f:
-                bytes.append(0x0C)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x0C
 
             case ._n:
-                bytes.append(._newline)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x0A
 
             case ._r:
-                bytes.append(._return)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x0D
 
             case ._t:
-                bytes.append(._tab)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x09
 
             case ._v:
-                bytes.append(._verticalTab)
                 cursor.increment(by: escaped.utf8.count)
+                return 0x0B
 
             case ._0:
-                bytes.append(0x00)
+                // A decimal digit must not follow a reverse solidus followed by a zero.
+                let next = cursor.incremented()
+                if let nextScalar = self[scalar: next], Unicode.Scalar._asciiNumbers.contains(nextScalar) {
+                    throw .brokenJSON(at: location(at: next))
+                }
                 cursor.increment(by: escaped.utf8.count)
+                return 0x00
+
+            case ._1 ... ._9:
+                throw .brokenJSON(at: location(at: cursor))
 
             case ._x:
                 cursor.increment(by: escaped.utf8.count)
                 let scalarValue = try readHexValue(at: cursor, count: 2)
-                _appendUnicodeScalar(scalarValue, to: &bytes)
                 cursor.increment(by: 2)
+                return scalarValue
 
             case ._u:
                 cursor.increment(by: escaped.utf8.count)
@@ -166,26 +202,22 @@
                         let lowCursor = cursor.incremented(by: 2)
                         let lowValue = try readHexValue(at: lowCursor, count: 4)
                         if 0xDC00...0xDFFF ~= lowValue {
-                            let scalarValue =
-                                0x10000
-                                + ((codeUnitValue - 0xD800) << 10)
-                                + (lowValue - 0xDC00)
-                            _appendUnicodeScalar(scalarValue, to: &bytes)
                             cursor = lowCursor.incremented(by: 4)
-                            return
+                            return 0x10000 + ((codeUnitValue - 0xD800) << 10) + (lowValue - 0xDC00)
                         }
                     }
 
-                    _appendReplacementCharacter(to: &bytes)
+                    return 0xFFFD
                 } else if (0xDC00 as UInt32)...0xDFFF ~= codeUnitValue {
-                    _appendReplacementCharacter(to: &bytes)
-                } else {
-                    _appendUnicodeScalar(codeUnitValue, to: &bytes)
+                    return 0xFFFD
                 }
+                return codeUnitValue
 
             default:
                 // JSON5 allows any character to be escaped.
-                _appendScalar(escaped, from: &cursor, to: &bytes)
+                let scalarValue = escaped.value
+                cursor.increment(by: escaped.utf8.count)
+                return scalarValue
             }
         }
 
@@ -202,18 +234,6 @@
         @inline(always)
         func _appendReplacementCharacter(to bytes: inout [UInt8]) {
             bytes.append(contentsOf: Unicode.Scalar(0xFFFD)!.utf8)
-        }
-
-        /// Appends the UTF-8 bytes of the escaped character to `bytes`.
-        @inlinable
-        @inline(always)
-        func _appendScalar(
-            _ scalar: Unicode.Scalar,
-            from cursor: inout Cursor,
-            to bytes: inout [UInt8],
-        ) {
-            bytes.append(contentsOf: scalar.utf8)
-            cursor.increment(by: scalar.utf8.count)
         }
     }
 #endif

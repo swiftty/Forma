@@ -50,7 +50,8 @@
         @usableFromInline static let _leftBrace = UInt8(ascii: "{")
         @usableFromInline static let _rightBrace = UInt8(ascii: "}")
 
-        @usableFromInline
+        @inlinable
+        @inline(always)
         var _hexDigitValue: UInt8? {
             if UInt8._0 <= self && self <= UInt8._9 {
                 return self - ._0

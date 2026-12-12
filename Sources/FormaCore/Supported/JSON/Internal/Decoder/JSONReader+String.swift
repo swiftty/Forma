@@ -303,6 +303,102 @@
             }
         }
 
+        /// Parses a quoted key and decodes its contents into `buffer` in a
+        /// single pass.
+        ///
+        /// Returns the number of decoded bytes, or `nil` when the key is not a
+        /// quoted string, contains an invalid escape, a line break or a line
+        /// continuation, or does not fit in `buffer`. The cursor is restored on
+        /// `nil`, so the caller can fall back to
+        /// ``parseStringOrIdentifierRange()``, which reports errors and
+        /// handles unquoted keys and arbitrarily long keys.
+        @usableFromInline
+        mutating func parseKeyBytes(into buffer: UnsafeMutableRawBufferPointer) -> Int? {
+            let start = cursor
+            guard let quote = source[scalar: cursor], quote == ._doubleQuote || quote == ._singleQuote else {
+                return nil
+            }
+            cursor.increment(by: quote.utf8.count)
+            let quoteByte = UInt8(truncatingIfNeeded: quote.value)
+
+            var count = 0
+            // Escapes may look ahead (surrogate pairs), so bound them by the source end.
+            let end = Cursor(value: source.bytes.count)
+            var isComplete = false
+
+            while let byte = source[cursor] {
+                if _fastPath(byte.isASCIIRange) {
+                    if byte == quoteByte {
+                        cursor.increment()
+                        isComplete = source.isTokenBoundary(at: cursor)
+                        break
+                    }
+
+                    // Unescaped line breaks are invalid; the general parser reports them.
+                    if byte == ._newline || byte == ._return {
+                        break
+                    }
+
+                    if byte == ._backSlash {
+                        cursor.increment()
+                        guard
+                            let escaped = source[scalar: cursor],
+                            (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
+                            let value = try? source._decodedEscapeScalar(escaped, from: &cursor, in: cursor..<end)
+                        else {
+                            break
+                        }
+                        if _fastPath(value < 0x80) {
+                            guard count < buffer.count else {
+                                cursor = start
+                                return nil
+                            }
+                            buffer[count] = UInt8(value)
+                            count += 1
+                        } else {
+                            let decoded = Unicode.Scalar(value) ?? Unicode.Scalar(0xFFFD)!
+                            guard count + decoded.utf8.count <= buffer.count else {
+                                cursor = start
+                                return nil
+                            }
+                            for byte in decoded.utf8 {
+                                buffer[count] = byte
+                                count += 1
+                            }
+                        }
+                        continue
+                    }
+
+                    guard count < buffer.count else {
+                        cursor = start
+                        return nil
+                    }
+                    buffer[count] = byte
+                    count += 1
+                    cursor.increment()
+                    continue
+                }
+
+                // Multi-byte UTF-8: copy the scalar's bytes.
+                guard let scalar = source[scalar: cursor] else { break }
+                guard count + scalar.utf8.count <= buffer.count else {
+                    cursor = start
+                    return nil
+                }
+                for byte in scalar.utf8 {
+                    buffer[count] = byte
+                    count += 1
+                }
+                cursor.increment(by: scalar.utf8.count)
+            }
+
+            guard isComplete else {
+                cursor = start
+                return nil
+            }
+            return count
+        }
+
         /// Parses a string token and returns its unescaped value.
         @inlinable
         @inline(always)
