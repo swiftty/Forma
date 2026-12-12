@@ -345,4 +345,5 @@
             return UInt8._0 <= byte && byte <= UInt8._9
         }
     }
+
 #endif

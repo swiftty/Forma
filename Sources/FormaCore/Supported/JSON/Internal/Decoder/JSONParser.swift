@@ -208,13 +208,16 @@
                 return unsafeBitCast(result, to: [Key: Value].self)
             }
 
+            let session = self.session
+            var reader = session.reader.pointee
             try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-            var result: [Key: Value] = [:]
+            var elements: [(Key, Value)] = []
             guard
                 try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
-                return result
+                session.reader.pointee = reader
+                return [:]
             }
 
             let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
@@ -253,12 +256,15 @@
 
                 try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
 
+                session.reader.pointee = reader
                 let value = try decode(Value.self, with: &context)
-                result[key] = value
+                reader = session.reader.pointee
+                elements.append((key, value))
             } while try reader.expectDictionaryInfix(initial: false)
                 >> .dataCorrupted(codingPath: session.codingPath)
 
-            return result
+            session.reader.pointee = reader
+            return Dictionary(elements, uniquingKeysWith: { $1 })
         }
 
         @usableFromInline
@@ -269,13 +275,18 @@
             _ valueType: Value.Type,
             with context: inout Value.DecodingContext,
         ) throws(DecodingError) -> [String: Value] {
+            // The reader lives in the shared session; keeping a local working
+            // copy avoids a class access for every byte consumed.
+            let session = self.session
+            var reader = session.reader.pointee
             try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-            var result: [String: Value] = [:]
+            var elements: [(String, Value)] = []
             guard
                 try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
             else {
-                return result
+                session.reader.pointee = reader
+                return [:]
             }
 
             repeat {
@@ -287,11 +298,14 @@
                 defer { session.pop() }
 
                 try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
-                result[key] = try decode(Value.self, with: &context)
+                session.reader.pointee = reader
+                elements.append((key, try decode(Value.self, with: &context)))
+                reader = session.reader.pointee
             } while try reader.expectDictionaryInfix(initial: false)
                 >> .dataCorrupted(codingPath: session.codingPath)
 
-            return result
+            session.reader.pointee = reader
+            return Dictionary(elements, uniquingKeysWith: { $1 })
         }
 
         @usableFromInline
