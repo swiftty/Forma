@@ -113,6 +113,64 @@ private func `single stored property`() {
     )
 }
 
+@Test
+private func `raw representable enum`() {
+    assertMacroExpansion(
+        """
+        @Codable
+        enum Foo: String {
+            case a
+            case b
+        }
+        """,
+        expandedSource: """
+            enum Foo: String {
+                case a
+                case b
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+
+            extension Foo: Forma::Encodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw representable structure`() {
+    assertMacroExpansion(
+        """
+        @Codable
+        struct Foo: RawRepresentable {
+            let rawValue: Int
+
+            init?(rawValue: Int) {
+                self.rawValue = rawValue
+            }
+        }
+        """,
+        expandedSource: """
+            struct Foo: RawRepresentable {
+                let rawValue: Int
+
+                init?(rawValue: Int) {
+                    self.rawValue = rawValue
+                }
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+
+            extension Foo: Forma::Encodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
 // MARK: - Diagnostics
 
 @Test
@@ -131,7 +189,7 @@ private func `non-struct declarations are rejected`() {
             """,
         diagnostics: [
             DiagnosticSpec(
-                message: "@Codable can only be applied to a structure.",
+                message: "@Codable can only be applied to a structure or a RawRepresentable type.",
                 line: 1,
                 column: 1,
             )

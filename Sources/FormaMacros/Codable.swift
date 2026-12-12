@@ -1,7 +1,8 @@
 // swift-format-ignore-file
 import FormaCore
 
-/// Generates `Decodable` and `Encodable` conformances for a structure.
+/// Generates `Decodable` and `Encodable` conformances for a structure or a
+/// `RawRepresentable` type.
 ///
 /// This combines `@Decodable` and `@Encodable`: the decode side is generated
 /// exactly as by `@Decodable`, and the encode side reuses the `CodingKeys` enum
@@ -12,6 +13,12 @@ import FormaCore
 /// struct User {
 ///     let id: Int
 ///     let name: String
+/// }
+///
+/// @Codable
+/// enum Role: String {
+///     case admin
+///     case member
 /// }
 /// ```
 ///

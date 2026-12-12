@@ -1,4 +1,5 @@
 import SwiftSyntax
+import SwiftSyntaxBuilder
 
 // MARK: - Declarations
 
@@ -21,7 +22,7 @@ extension DeclSyntax {
     }
 }
 
-extension StructDeclSyntax {
+extension DeclGroupSyntax {
     var inheritedTypeNames: [String] {
         inheritanceClause?.inheritedTypes.map(\.type.trimmedDescription) ?? []
     }
@@ -91,7 +92,7 @@ func isEncodableTypeName(_ name: String) -> Bool {
     name == "Encodable" || name == "Forma.Encodable" || name == "Forma::Encodable"
 }
 
-func accessLevel(of declaration: StructDeclSyntax) -> String {
+func accessLevel(of declaration: some DeclGroupSyntax) -> String {
     for modifier in declaration.modifiers {
         switch modifier.name.text {
         case "public", "open":
@@ -103,6 +104,96 @@ func accessLevel(of declaration: StructDeclSyntax) -> String {
         }
     }
     return ""
+}
+
+// MARK: - Raw representable
+
+extension DeclGroupSyntax {
+    /// Whether the declaration can conform to `RawRepresentable`.
+    ///
+    /// The macro cannot resolve conformances, so this is a syntax-level
+    /// approximation: an explicit `RawRepresentable` conformance, a raw type,
+    /// a case with an explicit raw value, or declared `rawValue` requirements.
+    var isRawRepresentable: Bool {
+        inheritedTypeNames.contains(where: isRawRepresentableTypeName)
+            || inheritedTypeNames.first.map(isRawValueTypeName) == true
+            || hasCaseWithRawValue
+            || hasRawValueRequirements
+    }
+
+    private var hasCaseWithRawValue: Bool {
+        memberBlock.members.contains { member in
+            guard let caseDecl = member.decl.as(EnumCaseDeclSyntax.self) else {
+                return false
+            }
+            return caseDecl.elements.contains { $0.rawValue != nil }
+        }
+    }
+
+    /// Whether the members required by `RawRepresentable` are declared,
+    /// which covers a conformance declared in an extension.
+    private var hasRawValueRequirements: Bool {
+        var hasRawValue = false
+        var hasInitializer = false
+        for member in memberBlock.members {
+            if let variable = member.decl.as(VariableDeclSyntax.self) {
+                hasRawValue =
+                    hasRawValue
+                    || variable.bindings.contains { binding in
+                        binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == "rawValue"
+                    }
+            }
+            if let initializer = member.decl.as(InitializerDeclSyntax.self) {
+                hasInitializer =
+                    hasInitializer
+                    || initializer.signature.parameterClause.parameters.contains { parameter in
+                        parameter.firstName.text == "rawValue"
+                    }
+            }
+        }
+        return hasRawValue && hasInitializer
+    }
+}
+
+/// The conformance extension for a `RawRepresentable` type.
+///
+/// `RawRepresentable` in FormaCore provides the implementation from the raw
+/// value, so the extension only has to declare the conformance.
+func rawRepresentableConformanceExtension(
+    _ type: some TypeSyntaxProtocol,
+    conformance: String,
+) -> ExtensionDeclSyntax {
+    let source = """
+        extension \(type.trimmedDescription): \(conformance) {
+        }
+        """
+    return DeclSyntax(stringLiteral: source).cast(ExtensionDeclSyntax.self)
+}
+
+func isRawRepresentableTypeName(_ name: String) -> Bool {
+    unqualifiedSwiftName(name) == "RawRepresentable"
+}
+
+/// Whether `name` can be the raw type of an enum.
+func isRawValueTypeName(_ name: String) -> Bool {
+    switch unqualifiedSwiftName(name) {
+    case "String", "Character",
+        "Int", "Int8", "Int16", "Int32", "Int64", "Int128",
+        "UInt", "UInt8", "UInt16", "UInt32", "UInt64", "UInt128",
+        "Float", "Float16", "Double":
+        return true
+    default:
+        return false
+    }
+}
+
+/// The name without a `Swift` module qualifier, which is written with either
+/// `.` or `::`.
+private func unqualifiedSwiftName(_ name: String) -> String {
+    for prefix in ["Swift.", "Swift::"] where name.hasPrefix(prefix) {
+        return String(name.dropFirst(prefix.count))
+    }
+    return name
 }
 
 // MARK: - Coding keys

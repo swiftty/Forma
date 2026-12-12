@@ -52,6 +52,21 @@
     }
 
     @Encodable
+    private enum MacroEncodableEnumRecord: String {
+        case swift
+        case forma
+    }
+
+    @Encodable
+    private struct MacroEncodableRawRepresentableRecord: RawRepresentable {
+        var rawValue: Int
+
+        init?(rawValue: Int) {
+            self.rawValue = rawValue
+        }
+    }
+
+    @Encodable
     struct MacroEncodableParent {
         var child: Child
 
@@ -115,6 +130,21 @@
 
     @Codable
     private struct MacroCodableMacroEmptyRecord: Equatable {
+    }
+
+    @Codable
+    private enum MacroCodableMacroEnumRecord: String, Equatable {
+        case swift
+        case forma
+    }
+
+    @Codable
+    private struct MacroCodableRawRepresentableRecord: RawRepresentable, Equatable {
+        var rawValue: String
+
+        init?(rawValue: String) {
+            self.rawValue = rawValue
+        }
     }
 
     @Codable(keyStrategy: .snakecased)
@@ -195,6 +225,33 @@
             child: .init(value: 1, other: .init(value: 2.5))
         )
         #expect(try encodedJSON(value) == #"{"child":{"value":1,"other":{"value":2.5}}}"#)
+    }
+
+    @Test
+    private func `encodable macro encodes raw representable enums`() throws {
+        #expect(try encodedJSON(MacroEncodableEnumRecord.forma) == #""forma""#)
+    }
+
+    @Test
+    private func `codable macro round trips raw representable enums`() throws {
+        let value = MacroCodableMacroEnumRecord.forma
+        let data = try JSONEncoder().encode(value)
+        #expect(String(decoding: data, as: UTF8.self) == #""forma""#)
+        #expect(try JSONDecoder().decode(MacroCodableMacroEnumRecord.self, from: data) == value)
+    }
+
+    @Test
+    private func `encodable macro encodes raw representable structures by raw value`() throws {
+        let value = try #require(MacroEncodableRawRepresentableRecord(rawValue: 3))
+        #expect(try encodedJSON(value) == #"3"#)
+    }
+
+    @Test
+    private func `codable macro round trips raw representable structures`() throws {
+        let value = try #require(MacroCodableRawRepresentableRecord(rawValue: "swift"))
+        let data = try JSONEncoder().encode(value)
+        #expect(String(decoding: data, as: UTF8.self) == #""swift""#)
+        #expect(try JSONDecoder().decode(MacroCodableRawRepresentableRecord.self, from: data) == value)
     }
 
     @Test

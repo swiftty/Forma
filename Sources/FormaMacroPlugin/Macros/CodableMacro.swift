@@ -24,11 +24,14 @@ struct CodableMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext,
     ) throws -> [ExtensionDeclSyntax] {
-        guard declaration.is(StructDeclSyntax.self) else {
+        let isSupported =
+            declaration.is(StructDeclSyntax.self)
+            || declaration.as(EnumDeclSyntax.self)?.isRawRepresentable == true
+        guard isSupported else {
             context.diagnose(
                 Diagnostic(
                     node: Syntax(declaration),
-                    message: CodableMacroDiagnostic.requiresStruct,
+                    message: CodableMacroDiagnostic.requiresStructOrRawRepresentableType,
                 )
             )
             return []
@@ -74,8 +77,8 @@ private struct CodableMacroDiagnostic: DiagnosticMessage {
         self.severity = severity
     }
 
-    static let requiresStruct = Self(
-        message: "@Codable can only be applied to a structure.",
-        id: "requires-struct",
+    static let requiresStructOrRawRepresentableType = Self(
+        message: "@Codable can only be applied to a structure or a RawRepresentable type.",
+        id: "requires-struct-or-raw-representable-type",
     )
 }
