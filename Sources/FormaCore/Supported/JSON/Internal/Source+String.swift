@@ -32,7 +32,10 @@
             case .range(let range, let hasEscapes):
                 // Strings without escapes are already in their decoded form.
                 if !hasEscapes {
-                    return withTemporaryString(in: range) { $0 }
+                    return String(
+                        decoding: UnsafeRawBufferPointer(rebasing: bytes[byteRange(for: range)]),
+                        as: UTF8.self,
+                    )
                 }
                 var bytes: [UInt8] = []
                 bytes.reserveCapacity(range.byteCount)

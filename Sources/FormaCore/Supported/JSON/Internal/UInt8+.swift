@@ -18,11 +18,15 @@
         @usableFromInline static let _9 = UInt8(ascii: "9")
 
         @usableFromInline static let _a = UInt8(ascii: "a")
+        @usableFromInline static let _z = UInt8(ascii: "z")
+        @usableFromInline static let _dollar = UInt8(ascii: "$")
+        @usableFromInline static let _underscore = UInt8(ascii: "_")
         @usableFromInline static let _e = UInt8(ascii: "e")
         @usableFromInline static let _f = UInt8(ascii: "f")
         @usableFromInline static let _x = UInt8(ascii: "x")
 
         @usableFromInline static let _A = UInt8(ascii: "A")
+        @usableFromInline static let _Z = UInt8(ascii: "Z")
         @usableFromInline static let _E = UInt8(ascii: "E")
         @usableFromInline static let _F = UInt8(ascii: "F")
         @usableFromInline static let _I = UInt8(ascii: "I")
@@ -58,6 +62,22 @@
                 return self - ._A + 10
             }
             return nil
+        }
+
+        /// Whether the byte can start an ASCII identifier.
+        @inlinable
+        @inline(always)
+        var isASCIIIdentifierStart: Bool {
+            self == ._dollar || self == ._underscore
+                || (self >= ._A && self <= ._Z)
+                || (self >= ._a && self <= ._z)
+        }
+
+        /// Whether the byte can continue an ASCII identifier.
+        @inlinable
+        @inline(always)
+        var isASCIIIdentifierPart: Bool {
+            isASCIIIdentifierStart || (self >= ._0 && self <= ._9)
         }
 
         @inlinable

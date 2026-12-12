@@ -26,8 +26,19 @@
 
     extension JSONReader {
 
+        /// Skips whitespace and comments, then returns the next scalar.
         @inlinable
+        @inline(always)
         mutating func consumeWhitespaceAndPeek() throws(JSONError) -> Unicode.Scalar {
+            // The common case is a plain delimiter, which needs no scanning.
+            if let byte = source[cursor], byte.isASCIIRange, byte > ._sp, byte != ._slash {
+                return UnicodeScalar(byte)
+            }
+            return try _consumeWhitespaceAndPeek()
+        }
+
+        @inlinable
+        mutating func _consumeWhitespaceAndPeek() throws(JSONError) -> Unicode.Scalar {
             var start = cursor
             defer {
                 cursor = start
@@ -87,6 +98,11 @@
                 // ASCII fast path: JSON whitespace and delimiters are single bytes,
                 // so avoid decoding a scalar for every byte of whitespace.
                 if firstByte.isASCIIRange {
+                    // Most tokens are followed by a delimiter, not whitespace
+                    // or a comment; return those without further checks.
+                    if firstByte > ._sp, firstByte != ._slash {
+                        return UnicodeScalar(firstByte)
+                    }
                     if firstByte.isJSONWhitespace {
                         start.increment()
                         continue
