@@ -7,7 +7,8 @@ public struct ContainerValueDecoder<Out: ~Copyable, Context: ~Copyable & ~Escapa
         self._decode = _decode
     }
 
-    @usableFromInline
+    @inlinable
+    @inline(always)
     package func callAsFunction(
         _ decoder: inout any Decoder & ~Escapable,
         with context: inout Context,

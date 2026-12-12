@@ -65,8 +65,20 @@
             @usableFromInline
             var depth: Int
 
+            /// The coding path stack.
+            ///
+            /// A component is pushed and popped for every decoded key and array
+            /// element, so the stack lives behind a pointer: mutating it through
+            /// the pointer skips the dynamic exclusivity checks (and the array
+            /// retain/release traffic) of a class stored property.
             @usableFromInline
-            var codingPath: CodingPath
+            let codingPathStorage: UnsafeMutablePointer<CodingPath>
+
+            @usableFromInline
+            var codingPath: CodingPath {
+                @inline(always) get { codingPathStorage.pointee }
+                @inline(always) set { codingPathStorage.pointee = newValue }
+            }
 
             @usableFromInline
             var isKnownUTF8: Bool {
@@ -85,18 +97,26 @@
             ) {
                 self.reader = reader
                 self.depth = depth
-                self.codingPath = codingPath
+                self.codingPathStorage = .allocate(capacity: 1)
+                self.codingPathStorage.initialize(to: codingPath)
                 self.options = options
             }
 
-            @usableFromInline
-            func push(_ component: CodingPath.Component) {
-                codingPath.append(component)
+            deinit {
+                codingPathStorage.deinitialize(count: 1)
+                codingPathStorage.deallocate()
             }
 
-            @usableFromInline
+            @inlinable
+            @inline(always)
+            func push(_ component: CodingPath.Component) {
+                codingPathStorage.pointee.components.append(component)
+            }
+
+            @inlinable
+            @inline(always)
             func pop() {
-                codingPath.removeLast()
+                codingPathStorage.pointee.components.removeLast()
             }
         }
     }

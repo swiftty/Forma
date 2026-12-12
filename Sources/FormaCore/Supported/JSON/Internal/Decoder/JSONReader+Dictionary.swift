@@ -1,6 +1,7 @@
 #if SupportJSON
     extension JSONReader {
-        @usableFromInline
+        @inlinable
+        @inline(always)
         mutating func parseDictionaryBeginning() throws(JSONError) {
             let ch = try consumeWhitespaceAndPeek()
             guard ch == ._leftBrace else {
@@ -9,7 +10,8 @@
             cursor.increment()
         }
 
-        @usableFromInline
+        @inlinable
+        @inline(always)
         mutating func expectDictionaryInfix(initial: Bool) throws(JSONError) -> Bool {
             let ch = try consumeWhitespaceAndPeek()
             switch (initial, ch) {
@@ -34,7 +36,8 @@
             }
         }
 
-        @usableFromInline
+        @inlinable
+        @inline(always)
         mutating func expectDictionaryKeySeparator() throws(JSONError) {
             let ch = try consumeWhitespaceAndPeek()
             guard ch == ._colon else {

@@ -78,14 +78,23 @@
                 (each T).self, size: &slotSize, alignment: &slotAlignment,
             )
 
+            // Escaped keys are decoded into this stack buffer so they can be
+            // matched against the property keys without materializing a
+            // `String`. Keys that do not fit fall back to the string path.
+            let rawKeyCapacity = 128
+
             return try withUnsafeTemporaryAllocation(
-                byteCount: slotSize + propertyCount,
+                byteCount: slotSize + propertyCount + rawKeyCapacity,
                 alignment: slotAlignment,
             ) { storage throws(DecodingError) -> U in
 
                 let initialized = UnsafeMutableBufferPointer(
                     start: storage.baseAddress?.advanced(by: slotSize).assumingMemoryBound(to: Bool.self),
                     count: propertyCount,
+                )
+                let rawKeyBuffer = UnsafeMutableRawBufferPointer(
+                    start: storage.baseAddress?.advanced(by: slotSize + propertyCount),
+                    count: rawKeyCapacity,
                 )
                 initialized.initialize(repeating: false)
                 defer { initialized.deinitialize() }
@@ -101,69 +110,69 @@
                     )
                 }
 
+                // The type-erased decoder only wraps the shared session, so one
+                // value serves every key instead of being rebuilt per key.
+                var erasedDecoder: any Decoder & ~Escapable = JSONParser(session: session)
+
                 var isInitial = true
                 while try reader.expectDictionaryInfix(initial: isInitial)
                     >> .dataCorrupted(codingPath: session.codingPath)
                 {
                     defer { isInitial = false }
 
+                    // Fast path: under the default strategy the key bytes can be
+                    // compared against the property keys without materializing a
+                    // `String`. The key is scanned and decoded into a stack
+                    // buffer in a single pass. Matching and decoding happen in a
+                    // single pack expansion.
+                    var separatorConsumed = false
+                    if _fastPath(usesDefaultKeys), !isWildcard {
+                        let keyStart = reader.cursor
+                        if let count = reader.parseKeyBytes(into: rawKeyBuffer) {
+                            let keyBytes = UnsafeRawBufferPointer(rebasing: rawKeyBuffer[0..<count])
+
+                            try reader.expectDictionaryKeySeparator()
+                                >> .dataCorrupted(codingPath: session.codingPath)
+                            separatorConsumed = true
+
+                            session.reader.pointee = reader
+                            var position: Int?
+                            var propertyIndex = 0
+                            var wildcardConsumed = false
+                            var slotOffset = 0
+                            repeat try _matchAndStore(
+                                (each props).key,
+                                (each props).value,
+                                keyBytes: keyBytes,
+                                isWildcard: isWildcard,
+                                wildcardComponent: nil,
+                                wildcardConsumed: &wildcardConsumed,
+                                position: &position,
+                                counter: &propertyIndex,
+                                session: session,
+                                erasedDecoder: &erasedDecoder,
+                                context: &context,
+                                storage: storage,
+                                offset: &slotOffset,
+                                initialized: initialized,
+                            )
+                            reader = session.reader.pointee
+
+                            if position != nil {
+                                continue
+                            }
+
+                            // No property matched. Rewind so the general path
+                            // below can convert the key and handle unknown keys.
+                            reader.cursor = keyStart
+                            session.reader.pointee = reader
+                            separatorConsumed = false
+                        }
+                    }
+
                     let keyToken =
                         try reader.parseStringOrIdentifierRange()
                         >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
-
-                    // Fast path: unescaped keys under the default strategy can be
-                    // compared against the property keys as raw bytes, without
-                    // materializing a `String` for every key. Matching and decoding
-                    // happen in a single pack expansion.
-                    var separatorConsumed = false
-                    if _fastPath(usesDefaultKeys), case .range(let range, false) = keyToken {
-                        try reader.expectDictionaryKeySeparator()
-                            >> .dataCorrupted(codingPath: session.codingPath)
-                        separatorConsumed = true
-
-                        var wildcardComponent: CodingPath.Component?
-                        if isWildcard {
-                            let wildcardKey =
-                                try reader.source.string(of: .range(range, hasEscapes: false))
-                                >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
-                            wildcardComponent = .stringKey(wildcardKey)
-                        }
-
-                        session.reader.pointee = reader
-                        var valueParser = JSONParser(session: session)
-                        var erasedDecoder: any Decoder & ~Escapable = valueParser
-                        var position: Int?
-                        var propertyIndex = 0
-                        var wildcardConsumed = false
-                        var slotOffset = 0
-                        repeat try _matchAndStore(
-                            (each props).key,
-                            (each props).value,
-                            keyRange: range,
-                            isWildcard: isWildcard,
-                            wildcardComponent: wildcardComponent,
-                            wildcardConsumed: &wildcardConsumed,
-                            position: &position,
-                            counter: &propertyIndex,
-                            parser: &valueParser,
-                            erasedDecoder: &erasedDecoder,
-                            context: &context,
-                            storage: storage,
-                            offset: &slotOffset,
-                            initialized: initialized,
-                        )
-                        reader = (erasedDecoder as! JSONParser).reader
-
-                        if isWildcard {
-                            if !wildcardConsumed {
-                                try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-                            }
-                            continue
-                        }
-                        if position != nil {
-                            continue
-                        }
-                    }
 
                     let stringKey =
                         try reader.source.string(of: keyToken)
@@ -196,8 +205,6 @@
                     }
 
                     session.reader.pointee = reader
-                    var valueParser = JSONParser(session: session)
-                    var erasedDecoder: any Decoder & ~Escapable = valueParser
                     var position: Int?
                     var propertyIndex = 0
                     var wildcardConsumed = false
@@ -211,14 +218,14 @@
                         wildcardConsumed: &wildcardConsumed,
                         position: &position,
                         counter: &propertyIndex,
-                        parser: &valueParser,
+                        session: session,
                         erasedDecoder: &erasedDecoder,
                         context: &context,
                         storage: storage,
                         offset: &slotOffset,
                         initialized: initialized,
                     )
-                    reader = (erasedDecoder as! JSONParser).reader
+                    reader = session.reader.pointee
 
                     if isWildcard {
                         if !wildcardConsumed {
@@ -492,13 +499,13 @@
     func _matchAndStore<Key: CodingKey, Value, Context: ~Copyable & ~Escapable>(
         _ key: Key,
         _ decoder: ContainerValueDecoder<Value, Context>,
-        keyRange: Range<Cursor>,
+        keyBytes: UnsafeRawBufferPointer,
         isWildcard: Bool,
         wildcardComponent: CodingPath.Component?,
         wildcardConsumed: inout Bool,
         position: inout Int?,
         counter: inout Int,
-        parser: inout JSONParser,
+        session: JSONParser.Session,
         erasedDecoder: inout any Decoder & ~Escapable,
         context: inout Context,
         storage: UnsafeMutableRawBufferPointer,
@@ -508,12 +515,11 @@
         let alignment = MemoryLayout<Value>.alignment
         offset = (offset + alignment - 1) / alignment * alignment
 
-        let session = parser.session
         guard
             position == nil,
             isWildcard
                 || (key.intValue == nil
-                    && parser.reader.source.bytesEqual(keyRange, key.stringValue.utf8))
+                    && session.reader.pointee.source.bytesEqual(keyBytes, key.stringValue.utf8))
         else {
             offset += MemoryLayout<Value>.stride
             counter += 1
@@ -550,7 +556,7 @@
         wildcardConsumed: inout Bool,
         position: inout Int?,
         counter: inout Int,
-        parser: inout JSONParser,
+        session: JSONParser.Session,
         erasedDecoder: inout any Decoder & ~Escapable,
         context: inout Context,
         storage: UnsafeMutableRawBufferPointer,
@@ -560,7 +566,6 @@
         let alignment = MemoryLayout<Value>.alignment
         offset = (offset + alignment - 1) / alignment * alignment
 
-        let session = parser.session
         guard
             position == nil,
             isWildcard
