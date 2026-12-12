@@ -87,6 +87,39 @@ private func `multiple stored properties`() {
 }
 
 @Test
+private func `snake cased coding keys`() {
+    assertMacroExpansion(
+        """
+        @Encodable(keyStrategy: .snakecased)
+        struct Foo {
+            let userName: String
+        }
+        """,
+        expandedSource: """
+            struct Foo {
+                let userName: String
+            }
+
+            extension Foo: Forma::Encodable {
+                func encode(
+                    to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
+                    with context: inout EncodingContext
+                ) throws(Forma::EncodingError) {
+                    _ = try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
+                        try container.encode(with: &context, (key: .userName, value: .encode(self.userName)))
+                    }
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case userName = "user_name"
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
 private func `empty structure`() {
     assertMacroExpansion(
         """

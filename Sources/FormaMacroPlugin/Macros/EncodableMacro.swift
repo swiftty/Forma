@@ -36,6 +36,7 @@ struct EncodableMacro: ExtensionMacro {
         }
 
         let properties = storedProperties(of: structDecl, in: context)
+        let keyStrategy = CodingKeyStrategy(of: node)
         let hasCodingKeys = structDecl.memberBlock.members.contains { member in
             member.decl.declaresType(named: "CodingKeys")
         }
@@ -64,7 +65,7 @@ struct EncodableMacro: ExtensionMacro {
 
         if !hasCodingKeys, !decodableProvidesCodingKeys {
             members.append(
-                codingKeysSource(properties: properties)
+                codingKeysSource(properties: properties, keyStrategy: keyStrategy)
             )
         }
 
@@ -180,12 +181,23 @@ private extension EncodableMacro {
         return lines.joined(separator: "\n")
     }
 
-    static func codingKeysSource(properties: [StoredProperty]) -> String {
+    static func codingKeysSource(
+        properties: [StoredProperty],
+        keyStrategy: CodingKeyStrategy,
+    ) -> String {
         if properties.isEmpty {
             return "private enum CodingKeys: CodingKey {}"
         } else {
             var lines = ["private enum CodingKeys: String, CodingKey {"]
-            lines.append(contentsOf: properties.map { "    case \($0.name)" })
+            lines.append(
+                contentsOf: properties.map { property in
+                    let key = keyStrategy.codingKey(for: property.name)
+                    guard key != property.name.unescapedIdentifier else {
+                        return "    case \(property.name)"
+                    }
+                    return "    case \(property.name) = \"\(key)\""
+                }
+            )
             lines.append("}")
             return lines.joined(separator: "\n")
         }

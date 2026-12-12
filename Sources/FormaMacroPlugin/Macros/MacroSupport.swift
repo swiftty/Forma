@@ -40,6 +40,19 @@ extension StructDeclSyntax {
     }
 }
 
+extension AttributeSyntax {
+    /// The expression passed for the argument labeled `label`, if any.
+    func argument(named label: String) -> ExprSyntax? {
+        guard case .argumentList(let arguments) = self.arguments else {
+            return nil
+        }
+        for argument in arguments where argument.label?.text == label {
+            return argument.expression
+        }
+        return nil
+    }
+}
+
 extension VariableDeclSyntax {
     var isStatic: Bool {
         modifiers.contains { modifier in
@@ -90,6 +103,79 @@ func accessLevel(of declaration: StructDeclSyntax) -> String {
         }
     }
     return ""
+}
+
+// MARK: - Coding keys
+
+/// The strategy used for the string values of generated `CodingKeys`.
+///
+/// This mirrors `CodingKeyStrategy` in `FormaMacros`; the macro plugin cannot
+/// import the module it expands from.
+enum CodingKeyStrategy {
+    case `default`
+    case snakecased
+
+    init(of node: AttributeSyntax) {
+        guard let expression = node.argument(named: "keyStrategy"),
+            let memberAccess = expression.as(MemberAccessExprSyntax.self),
+            memberAccess.declName.baseName.text == "snakecased"
+        else {
+            self = .default
+            return
+        }
+        self = .snakecased
+    }
+
+    /// The string value of the coding key for the property named `name`.
+    func codingKey(for name: String) -> String {
+        let name = name.unescapedIdentifier
+        switch self {
+        case .default:
+            return name
+        case .snakecased:
+            return name.lowerSnakeCaseFromLowerCamelCase()
+        }
+    }
+}
+
+extension String {
+    /// The identifier without the backticks that escape a keyword.
+    var unescapedIdentifier: String {
+        guard count >= 2, hasPrefix("`"), hasSuffix("`") else {
+            return self
+        }
+        return String(dropFirst().dropLast())
+    }
+
+    /// Converts lower camel case to lower snake case.
+    ///
+    /// Leading and trailing underscores are preserved, and every uppercase
+    /// letter is lowercased and prefixed with an underscore. This matches
+    /// `JSONEncoder.Options.KeyEncodingStrategy.convertToSnakeCase`.
+    func lowerSnakeCaseFromLowerCamelCase() -> String {
+        guard let firstNonUnderscore = self.firstIndex(where: { $0 != "_" }) else {
+            return self
+        }
+
+        var lastNonUnderscore = self.index(before: self.endIndex)
+        while lastNonUnderscore > firstNonUnderscore, self[lastNonUnderscore] == "_" {
+            lastNonUnderscore = self.index(before: lastNonUnderscore)
+        }
+
+        var snakeCase = ""
+        for character in self[firstNonUnderscore...lastNonUnderscore] {
+            if character.isUppercase {
+                snakeCase.append("_")
+                snakeCase.append(contentsOf: character.lowercased())
+            } else {
+                snakeCase.append(character)
+            }
+        }
+
+        let leadingUnderscores = self[..<firstNonUnderscore]
+        let trailingUnderscores = self[self.index(after: lastNonUnderscore)...]
+        return leadingUnderscores + snakeCase + trailingUnderscores
+    }
 }
 
 // MARK: - Types

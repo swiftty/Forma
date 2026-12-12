@@ -210,6 +210,98 @@ private func `multiple stored properties`() {
 }
 
 @Test
+private func `snake cased coding keys`() {
+    assertMacroExpansion(
+        """
+        @Decodable(keyStrategy: .snakecased)
+        struct Foo {
+            let userName: String
+        }
+        """,
+        expandedSource: """
+            struct Foo {
+                let userName: String
+            }
+
+            extension Foo: Forma::Decodable {
+                init(
+                    from decoder: inout some Forma::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(Forma::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu_()
+                    let _propertyDecoder = Forma::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(Forma::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .userName:
+                            _storage._$userName = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, String.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.userName, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    guard let _$userName = _storage._$userName else {
+                        throw Forma::DecodingError.dataCorrupted(
+                            .init(
+                                codingPath: Forma::CodingPath(components: [.stringKey(CodingKeys.userName.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.userName.stringValue), but the key was not found.",
+                            )
+                        )
+                    }
+                    self.userName = _$userName
+                }
+
+                private enum __macro_local_15PropertyStoragefMu_Helpers {
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu_ {
+                    var _$userName: String?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case userName = "user_name"
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
 private func `empty structure`() {
     assertMacroExpansion(
         """

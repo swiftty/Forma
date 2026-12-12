@@ -50,6 +50,12 @@
         var container: Double
     }
 
+    @Decodable(keyStrategy: .snakecased)
+    private struct MacroSnakeCaseRecord: Equatable {
+        var userName: String
+        var createdAt: Int
+    }
+
     @Decodable
     private struct MacroCustomKeyRecord: Equatable {
         var value: Int
@@ -186,6 +192,16 @@
                     decoder: true,
                     container: 3.5,
                 ))
+    }
+
+    @Test
+    private func `decodable macro decodes snake case keys`() throws {
+        let value = try JSONDecoder().decode(
+            MacroSnakeCaseRecord.self,
+            from: data(#"{"user_name": "swift", "created_at": 1}"#),
+        )
+
+        #expect(value == MacroSnakeCaseRecord(userName: "swift", createdAt: 1))
     }
 
     @Test
