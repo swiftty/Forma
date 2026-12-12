@@ -71,11 +71,18 @@ jobs:
           exit 0
       - name: Export percentile data
         run: |
-          swift package --package-path Benchmarks benchmark baseline read \
+          data_dir="${{ runner.temp }}/benchmark-percentiles-decode"
+          mkdir -p "$data_dir"
+
+          # The benchmark command plugin runs sandboxed on macOS, so writing
+          # outside the package directory needs an explicit allow.
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
             main pull_request \
             --target FormaDecoderBenchmark \
             --format histogramPercentiles \
-            --path "${{ runner.temp }}/benchmark-percentiles-decode" \
+            --path "$data_dir" \
             --quiet
       - name: Plot benchmark results
         id: plots
@@ -84,11 +91,39 @@ jobs:
             "${{ runner.temp }}/benchmark-percentiles-decode" \
             "${{ runner.temp }}/benchmark-plots-decode")"
 
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # Two files per 2x1 table, titled by file name. An odd count keeps
+          # the table at two columns with an empty right cell.
+          table=""
+          for ((i = 0; i < ${#paths[@]}; i += 2)); do
+            left="${paths[i]}"
+            right="${paths[i + 1]:-}"
+            right_name=""
+            right_cell=""
+            if [ -n "$right" ]; then
+              right_name="$(basename "$right")"
+              right_cell="![]($right)"
+            fi
+            table+="| $(basename "$left") | ${right_name} |"$'\n'
+            table+="| --- | --- |"$'\n'
+            table+="| ![]($left) | ${right_cell} |"$'\n\n'
+          done
+
           echo "$files"
+          echo "$table"
 
           {
             echo "attach<<EOF"
             echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
@@ -103,6 +138,8 @@ jobs:
           attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
+
+            ${{ steps.plots.outputs.table }}
 
             ## Decoder Performance comparison
 
@@ -176,16 +213,23 @@ jobs:
           exit 0
       - name: Export percentile data
         run: |
+          data_dir="${{ runner.temp }}/benchmark-percentiles-encode"
+          mkdir -p "$data_dir"
+
           baselines=(pull_request)
           if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
             baselines=(main pull_request)
           fi
 
-          swift package --package-path Benchmarks benchmark baseline read \
+          # The benchmark command plugin runs sandboxed on macOS, so writing
+          # outside the package directory needs an explicit allow.
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
             "${baselines[@]}" \
             --target FormaEncoderBenchmark \
             --format histogramPercentiles \
-            --path "${{ runner.temp }}/benchmark-percentiles-encode" \
+            --path "$data_dir" \
             --quiet
       - name: Plot benchmark results
         id: plots
@@ -194,11 +238,39 @@ jobs:
             "${{ runner.temp }}/benchmark-percentiles-encode" \
             "${{ runner.temp }}/benchmark-plots-encode")"
 
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # Two files per 2x1 table, titled by file name. An odd count keeps
+          # the table at two columns with an empty right cell.
+          table=""
+          for ((i = 0; i < ${#paths[@]}; i += 2)); do
+            left="${paths[i]}"
+            right="${paths[i + 1]:-}"
+            right_name=""
+            right_cell=""
+            if [ -n "$right" ]; then
+              right_name="$(basename "$right")"
+              right_cell="![]($right)"
+            fi
+            table+="| $(basename "$left") | ${right_name} |"$'\n'
+            table+="| --- | --- |"$'\n'
+            table+="| ![]($left) | ${right_cell} |"$'\n\n'
+          done
+
           echo "$files"
+          echo "$table"
 
           {
             echo "attach<<EOF"
             echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Prepare comment
@@ -213,6 +285,8 @@ jobs:
           attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
+
+            ${{ steps.plots.outputs.table }}
 
             ## Encoder performance comparison
 
