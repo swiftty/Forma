@@ -90,15 +90,17 @@
         let options = JSONDecoder.Options()
         return try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                return try parser.container(keyedBy: type) {
-                    (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
-                    do {
-                        return try body(&container)
-                    } catch let error as DecodingError {
-                        throw error
-                    } catch {
-                        throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    return try parser.container(keyedBy: type) {
+                        (container: inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T in
+                        do {
+                            return try body(&container)
+                        } catch let error as DecodingError {
+                            throw error
+                        } catch {
+                            throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
+                        }
                     }
                 }
             }

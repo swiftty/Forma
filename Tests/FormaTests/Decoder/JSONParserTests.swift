@@ -91,8 +91,10 @@
             let options = JSONDecoder.Options()
             return try withUnsafePointer(to: options) { options throws(DecodingError) in
                 try withReader(input) { reader throws(DecodingError) in
-                    var parser = JSONParser(reader: reader, options: options)
-                    return try decode(from: &parser)
+                    try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                        var parser = JSONParser(reader: pointer, options: options)
+                        return try decode(from: &parser)
+                    }
                 }
             }
         }
@@ -328,28 +330,30 @@
             let options = JSONDecoder.Options()
             try withUnsafePointer(to: options) { options throws(DecodingError) in
                 try withReader(input) { reader throws(DecodingError) in
-                    var parser = JSONParser(reader: reader, options: options)
+                    try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                        var parser = JSONParser(reader: pointer, options: options)
 
-                    switch expectation {
-                    case .null:
-                        #expect(
-                            try parser.decodeNil(),
-                            "decodeNil did not report null for \(String(reflecting: input))",
-                            sourceLocation: sourceLocation,
-                        )
+                        switch expectation {
+                        case .null:
+                            #expect(
+                                try parser.decodeNil(),
+                                "decodeNil did not report null for \(String(reflecting: input))",
+                                sourceLocation: sourceLocation,
+                            )
 
-                    case .notNull(let expected):
-                        #expect(
-                            try parser.decodeNil() == false,
-                            "decodeNil reported null for \(String(reflecting: input))",
-                            sourceLocation: sourceLocation,
-                        )
-                        let value = try expected.kind.decode(from: &parser)
-                        #expect(
-                            value == expected,
-                            "decode decoded \(value) after decodeNil for \(String(reflecting: input)), expected \(expected)",
-                            sourceLocation: sourceLocation,
-                        )
+                        case .notNull(let expected):
+                            #expect(
+                                try parser.decodeNil() == false,
+                                "decodeNil reported null for \(String(reflecting: input))",
+                                sourceLocation: sourceLocation,
+                            )
+                            let value = try expected.kind.decode(from: &parser)
+                            #expect(
+                                value == expected,
+                                "decode decoded \(value) after decodeNil for \(String(reflecting: input)), expected \(expected)",
+                                sourceLocation: sourceLocation,
+                            )
+                        }
                     }
                 }
             }
@@ -484,9 +488,11 @@
         let options = JSONDecoder.Options()
         return try withUnsafePointer(to: options) { options throws(DecodingError) in
             try withReader(input) { reader throws(DecodingError) in
-                var parser = JSONParser(reader: reader, options: options)
-                let array = try parser.decode(type)
-                return (0..<array.count).map { array[$0] }
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var parser = JSONParser(reader: pointer, options: options)
+                    let array = try parser.decode(type)
+                    return (0..<array.count).map { array[$0] }
+                }
             }
         }
     }
@@ -524,41 +530,48 @@
 
         let tooFewInput = "[1, 2]"
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            withReader(tooFewInput) { reader in
-                var tooFew = JSONParser(reader: reader, options: options)
-                verifyDataCorrupted { () throws(DecodingError) -> Void in
-                    _ = try tooFew.decode(InlineArray<3, Int>.self)
+            try withReader(tooFewInput) { reader throws(DecodingError) in
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var tooFew = JSONParser(reader: pointer, options: options)
+                    verifyDataCorrupted { () throws(DecodingError) -> Void in
+                        _ = try tooFew.decode(InlineArray<3, Int>.self)
+                    }
                 }
             }
         }
 
         let tooManyInput = "[1, 2, 3, 4]"
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            withReader(tooManyInput) { reader in
-                var tooMany = JSONParser(reader: reader, options: options)
-                verifyDataCorrupted { () throws(DecodingError) -> Void in
-                    _ = try tooMany.decode(InlineArray<3, Int>.self)
+            try withReader(tooManyInput) { reader throws(DecodingError) in
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var tooMany = JSONParser(reader: pointer, options: options)
+                    verifyDataCorrupted { () throws(DecodingError) -> Void in
+                        _ = try tooMany.decode(InlineArray<3, Int>.self)
+                    }
                 }
             }
         }
 
         let emptyForNonEmptyInput = "[]"
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            withReader(emptyForNonEmptyInput) { reader in
-                var emptyForNonEmpty = JSONParser(
-                    reader: reader, options: options, )
-                verifyDataCorrupted { () throws(DecodingError) -> Void in
-                    _ = try emptyForNonEmpty.decode(InlineArray<3, Int>.self)
+            try withReader(emptyForNonEmptyInput) { reader throws(DecodingError) in
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var emptyForNonEmpty = JSONParser(reader: pointer, options: options)
+                    verifyDataCorrupted { () throws(DecodingError) -> Void in
+                        _ = try emptyForNonEmpty.decode(InlineArray<3, Int>.self)
+                    }
                 }
             }
         }
 
         let notAnArrayInput = "1"
         try withUnsafePointer(to: options) { options throws(DecodingError) in
-            withReader(notAnArrayInput) { reader in
-                var notAnArray = JSONParser(reader: reader, options: options)
-                verifyDataCorrupted { () throws(DecodingError) -> Void in
-                    _ = try notAnArray.decode(InlineArray<1, Int>.self)
+            try withReader(notAnArrayInput) { reader throws(DecodingError) in
+                try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
+                    var notAnArray = JSONParser(reader: pointer, options: options)
+                    verifyDataCorrupted { () throws(DecodingError) -> Void in
+                        _ = try notAnArray.decode(InlineArray<1, Int>.self)
+                    }
                 }
             }
         }

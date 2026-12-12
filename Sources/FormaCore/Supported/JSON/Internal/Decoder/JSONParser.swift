@@ -19,13 +19,13 @@
 
         @usableFromInline
         var reader: JSONReader {
-            get { session.reader }
-            set { session.reader = newValue }
+            get { session.reader.pointee }
+            set { session.reader.pointee = newValue }
         }
 
         @usableFromInline
         @_lifetime(immortal)
-        init(reader: consuming JSONReader, options: UnsafePointer<JSONDecoder.Options>) {
+        init(reader: UnsafeMutablePointer<JSONReader>, options: UnsafePointer<JSONDecoder.Options>) {
             self.session = Session(
                 reader: reader,
                 depth: 0,
@@ -48,13 +48,18 @@
         /// container all observe the same cursor, depth and coding path.
         @usableFromInline
         final class Session {
+            /// Pointer to the reader shared by every copy of the parser.
+            ///
+            /// The storage is owned by the caller, so mutating the reader
+            /// through the pointer is visible everywhere without copying the
+            /// whole value back and forth.
             @usableFromInline
-            var reader: JSONReader
+            let reader: UnsafeMutablePointer<JSONReader>
 
             @usableFromInline
             var cursor: Cursor {
-                get { reader.cursor }
-                set { reader.cursor = newValue }
+                get { reader.pointee.cursor }
+                set { reader.pointee.cursor = newValue }
             }
 
             @usableFromInline
@@ -65,7 +70,7 @@
 
             @usableFromInline
             var isKnownUTF8: Bool {
-                reader.source.isKnownUTF8
+                reader.pointee.source.isKnownUTF8
             }
 
             @usableFromInline
@@ -73,7 +78,7 @@
 
             @usableFromInline
             init(
-                reader: JSONReader,
+                reader: UnsafeMutablePointer<JSONReader>,
                 depth: Int,
                 codingPath: CodingPath,
                 options: UnsafePointer<JSONDecoder.Options>,

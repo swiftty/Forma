@@ -95,8 +95,8 @@
             // `self` is ~Escapable, so the shared session is copied into a local
             // before the nested functions below capture it.
             let session = self.session
-            var reader = session.reader
-            defer { session.reader = reader }
+            var reader = session.reader.pointee
+            defer { session.reader.pointee = reader }
 
             var propertyCount = 0
             repeat propertyCount += _packElementCount((each props).index)
@@ -129,7 +129,7 @@
                         continue
                     }
 
-                    session.reader = reader
+                    session.reader.pointee = reader
                     var valueParser = JSONParser(session: session)
                     var propertyIndex = 0
                     repeat try _decodePackValue(
