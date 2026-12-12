@@ -99,7 +99,8 @@
                         } catch let error as DecodingError {
                             throw error
                         } catch {
-                            throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
+                            throw .dataCorrupted(
+                                .init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
                         }
                     }
                 }

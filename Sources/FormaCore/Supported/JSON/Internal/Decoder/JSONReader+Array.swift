@@ -1,5 +1,6 @@
 #if SupportJSON
     extension JSONReader {
+        @usableFromInline
         mutating func parseArrayBeginning() throws(JSONError) {
             let ch = try consumeWhitespaceAndPeek()
             guard ch == ._leftBracket else {
@@ -8,6 +9,7 @@
             cursor.increment()
         }
 
+        @usableFromInline
         mutating func expectArrayInfix(initial: Bool) throws(JSONError) -> Bool {
             let ch = try consumeWhitespaceAndPeek()
             switch (initial, ch) {

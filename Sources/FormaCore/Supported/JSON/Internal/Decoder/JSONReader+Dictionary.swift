@@ -1,5 +1,6 @@
 #if SupportJSON
     extension JSONReader {
+        @usableFromInline
         mutating func parseDictionaryBeginning() throws(JSONError) {
             let ch = try consumeWhitespaceAndPeek()
             guard ch == ._leftBrace else {

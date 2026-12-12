@@ -70,12 +70,8 @@
         @inlinable
         @inline(always)
         var isJSONWhitespace: Bool {
-            switch self {
-            case ._sp, ._tab, ._newline, ._return, ._verticalTab, ._formFeed:
-                return true
-            default:
-                return false
-            }
+            // Space, tab, line feed, vertical tab, form feed and carriage return.
+            self == ._sp || (self >= ._tab && self <= ._return)
         }
     }
 #endif
