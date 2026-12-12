@@ -314,14 +314,78 @@
         @inlinable
         @inline(always)
         mutating func parseStringValue(quote: Unicode.Scalar) throws(JSONError) -> String {
-            try source.string(of: try parseStringRange(quote: quote))
+            if let value = try parsePlainStringValue(quote: quote) {
+                return value
+            }
+            return try source.string(of: try parseStringRange(quote: quote))
+        }
+
+        /// Parses a string that needs no unescaping.
+        ///
+        /// Returns `nil` (with the cursor restored) when the string contains an
+        /// escape, a line break or a non-ASCII byte; the general parser handles
+        /// those.
+        @usableFromInline
+        mutating func parsePlainStringValue(quote: Unicode.Scalar) throws(JSONError) -> String? {
+            let start = cursor
+            let quoteByte = UInt8(truncatingIfNeeded: quote.value)
+            cursor.increment(by: quote.utf8.count)
+            let contentStart = cursor
+            cursor = source.scanStringContent(from: cursor, quote: quoteByte, stoppingAtLineBreaks: true)
+
+            guard source[cursor] == quoteByte else {
+                cursor = start
+                return nil
+            }
+
+            let contentEnd = cursor
+            cursor.increment()
+            guard source.isTokenBoundary(at: cursor) else {
+                throw .brokenJSON(at: source.location(at: cursor))
+            }
+            return String(
+                decoding: UnsafeRawBufferPointer(rebasing: source.bytes[contentStart.value..<contentEnd.value]),
+                as: UTF8.self,
+            )
         }
 
         /// Parses an identifier token and returns its unescaped value.
         @inlinable
         @inline(always)
         mutating func parseIdentifierValue() throws(JSONError) -> String {
-            try source.string(of: try parseIdentifierRange())
+            if let value = try parsePlainIdentifierValue() {
+                return value
+            }
+            return try source.string(of: try parseIdentifierRange())
+        }
+
+        /// Parses an identifier made only of ASCII characters.
+        ///
+        /// Returns `nil` (with the cursor restored) when the identifier
+        /// contains an escape, a non-ASCII character or is not followed by a
+        /// token boundary; the general parser handles those.
+        @usableFromInline
+        mutating func parsePlainIdentifierValue() throws(JSONError) -> String? {
+            let start = cursor
+            guard let first = source[cursor], first.isASCIIIdentifierStart else {
+                return nil
+            }
+
+            var end = cursor.incremented()
+            while let byte = source[end], byte.isASCIIIdentifierPart {
+                end.increment()
+            }
+
+            guard source.isTokenBoundary(at: end) else {
+                return nil
+            }
+
+            let value = String(
+                decoding: UnsafeRawBufferPointer(rebasing: source.bytes[start.value..<end.value]),
+                as: UTF8.self,
+            )
+            cursor = end
+            return value
         }
     }
 #endif

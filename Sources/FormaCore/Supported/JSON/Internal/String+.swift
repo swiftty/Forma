@@ -4,6 +4,82 @@
     extension String {
         @usableFromInline
         func lowerCamelCaseFromSnakeCase() -> String {
+            let bytes = utf8Span.span.bytes
+            let count = bytes.byteCount
+
+            // Non-ASCII keys need the Unicode-aware implementation below;
+            // ASCII keys are the common case and are converted byte by byte.
+            for index in 0..<count where !bytes[index].isASCIIRange {
+                return lowerCamelCaseFromSnakeCaseUnicode()
+            }
+
+            var first = 0
+            while first < count, bytes[first] == ._underscore {
+                first += 1
+            }
+            guard first < count else {
+                return self
+            }
+
+            var last = count - 1
+            while last > first, bytes[last] == ._underscore {
+                last -= 1
+            }
+
+            var middleLength = 0
+            for index in first...last where bytes[index] != ._underscore {
+                middleLength += 1
+            }
+            let total = first + middleLength + (count - 1 - last)
+
+            return String(unsafeUninitializedCapacity: total) { buffer in
+                var out = 0
+                for index in 0..<first {
+                    buffer[out] = bytes[index]
+                    out += 1
+                }
+
+                // The first component is copied verbatim; later components
+                // are capitalized word by word, like `String.capitalized`.
+                var isFirstPart = true
+                var partStart = first
+                var atWordStart = true
+                for index in first...last {
+                    let byte = bytes[index]
+                    if byte == ._underscore {
+                        if index > partStart {
+                            isFirstPart = false
+                        }
+                        partStart = index + 1
+                        atWordStart = true
+                        continue
+                    }
+
+                    if isFirstPart {
+                        buffer[out] = byte
+                    } else if (byte >= ._A && byte <= ._Z) || (byte >= ._a && byte <= ._z) {
+                        if atWordStart {
+                            buffer[out] = (byte >= ._a && byte <= ._z) ? byte - 0x20 : byte
+                        } else {
+                            buffer[out] = (byte >= ._A && byte <= ._Z) ? byte + 0x20 : byte
+                        }
+                        atWordStart = false
+                    } else {
+                        buffer[out] = byte
+                        atWordStart = true
+                    }
+                    out += 1
+                }
+
+                for index in (last + 1)..<count {
+                    buffer[out] = bytes[index]
+                    out += 1
+                }
+                return out
+            }
+        }
+
+        private func lowerCamelCaseFromSnakeCaseUnicode() -> String {
             guard let firstNonUnderscore = self.firstIndex(where: { $0 != "_" }) else {
                 return self
             }
