@@ -1,5 +1,7 @@
 package import protocol Swift::Decodable
 package import protocol Swift::Decoder
+package import protocol Swift::Encodable
+package import protocol Swift::Encoder
 package import Forma
 
 package struct Indirect<T> {
@@ -39,5 +41,22 @@ extension Indirect: Forma::Decodable where T: Forma::Decodable {
 extension Indirect: Swift::Decodable where T: Swift::Decodable {
     package init(from decoder: any Swift::Decoder) throws {
         values = [try T(from: decoder)]
+    }
+}
+
+extension Indirect: Forma::Encodable where T: Forma::Encodable {
+    package typealias EncodingContext = T.EncodingContext
+
+    package func encode(
+        to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
+        with context: inout EncodingContext,
+    ) throws(Forma::EncodingError) {
+        try value.encode(to: &encoder, with: &context)
+    }
+}
+
+extension Indirect: Swift::Encodable where T: Swift::Encodable {
+    package func encode(to encoder: any Swift::Encoder) throws {
+        try value.encode(to: encoder)
     }
 }

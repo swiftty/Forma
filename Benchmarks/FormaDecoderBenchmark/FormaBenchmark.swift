@@ -3,6 +3,7 @@
 import Benchmark
 import Foundation
 import Forma
+import FormaBenchmarkSupport
 
 private struct BenchmarkRecord: Forma::Decodable, Swift::Decodable {
     let id: Int

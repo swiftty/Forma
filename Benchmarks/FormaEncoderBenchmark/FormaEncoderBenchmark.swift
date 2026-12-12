@@ -3,6 +3,7 @@
 import Benchmark
 import Foundation
 import Forma
+import FormaBenchmarkSupport
 
 private struct BenchmarkRecord: Forma::Encodable, Swift::Encodable {
     let id: Int
@@ -97,6 +98,49 @@ let benchmarks: @Sendable () -> Void = {
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONEncoder().encode(intDictionary)
             blackHole(result)
+        }
+    }
+
+    do {
+        // The fixture is shared with the decoder benchmark so both targets
+        // measure the same OpenAPI document.
+        func fixture() -> Data {
+            do {
+                let url = URL(fileURLWithPath: #filePath)
+                    .deletingLastPathComponent()
+                    .deletingLastPathComponent()
+                    .appending(path: "FormaDecoderBenchmark")
+                    .appending(path: "Fixtures")
+                    .appending(path: "openapi.oas.json")
+                return try Data(contentsOf: url)
+            } catch {
+                fatalError("\(error)")
+            }
+        }
+
+        // Decode once so the benchmark measures encoding only.
+        let fixture = fixture()
+        let document = try! Forma::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
+
+        // A single OpenAPI encode takes on the order of a hundred
+        // milliseconds, so a shorter window still collects dozens of samples
+        // while keeping p75 well inside the 5% relative thresholds.
+        var openAPIConfig = Benchmark.defaultConfiguration
+        openAPIConfig.warmupIterations = 2
+        openAPIConfig.maxDuration = .seconds(10)
+
+        Benchmark("FormaEncoder OpenAPIDocument", configuration: openAPIConfig) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Forma::JSONEncoder().encode(document)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Foundation OpenAPIDocument", configuration: openAPIConfig) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! Foundation::JSONEncoder().encode(document)
+                blackHole(result)
+            }
         }
     }
 }

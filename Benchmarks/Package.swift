@@ -14,11 +14,30 @@ let package = Package(
         .package(url: "https://github.com/swiftty/swift-format-plugin", from: "1.0.0"),
     ],
     targets: [
+        .target(
+            name: "FormaBenchmarkSupport",
+            dependencies: [
+                .product(name: "Forma", package: "Forma")
+            ],
+            path: "FormaBenchmarkSupport",
+            swiftSettings: [
+                .enableUpcomingFeature("InternalImportsByDefault"),
+                .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+                .enableUpcomingFeature("MemberImportVisibility"),
+                .enableUpcomingFeature("InferIsolatedConformances"),
+                .enableUpcomingFeature("ImmutableWeakCaptures"),
+                .enableUpcomingFeature("ExistentialAny"),
+            ],
+            plugins: [
+                .plugin(name: "Lint", package: "swift-format-plugin")
+            ],
+        ),
         .executableTarget(
             name: "FormaDecoderBenchmark",
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                "FormaBenchmarkSupport",
             ],
             path: "FormaDecoderBenchmark",
             exclude: [
@@ -42,6 +61,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                "FormaBenchmarkSupport",
             ],
             path: "FormaEncoderBenchmark",
             swiftSettings: [
