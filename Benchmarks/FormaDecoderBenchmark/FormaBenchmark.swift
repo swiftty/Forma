@@ -127,6 +127,13 @@ let benchmarks: @Sendable () -> Void = {
     Benchmark.defaultConfiguration.warmupIterations = 10
     Benchmark.defaultConfiguration.maxDuration = .seconds(2)
     Benchmark.defaultConfiguration.maxIterations = 4_000
+    // Throughput is a rate (operations per second), not a duration. Left on
+    // automatic, the library picks a "time" unit from the magnitude of the
+    // measured throughput (e.g. K/s once it exceeds 10k ops/s), stores it per
+    // result, and the percentile export silently divides those values by 1000
+    // without saying so in the header. Pin the unit so every exported
+    // throughput value is in # / s and baselines stay directly comparable.
+    Benchmark.defaultConfiguration.units[.throughput] = .count
 
     let config = Benchmark.defaultConfiguration
 
