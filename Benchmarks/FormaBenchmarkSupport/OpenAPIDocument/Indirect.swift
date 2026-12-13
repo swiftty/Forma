@@ -4,15 +4,23 @@ package import protocol Swift::Encodable
 package import protocol Swift::Encoder
 package import Forma
 
+@propertyWrapper
 package struct Indirect<T> {
-    var value: T { values[0] }
+    package var wrappedValue: T {
+        get { values[0] }
+        set { values[0] = newValue }
+    }
 
     private var values: [T]
+
+    package init(wrappedValue: T) {
+        values = [wrappedValue]
+    }
 }
 
 extension Indirect: CustomReflectable {
     package var customMirror: Mirror {
-        Mirror(reflecting: value)
+        Mirror(reflecting: wrappedValue)
     }
 }
 
@@ -20,11 +28,11 @@ extension Indirect: Equatable where T: Equatable {}
 extension Indirect: Hashable where T: Hashable {}
 
 extension Indirect: CustomStringConvertible where T: CustomStringConvertible {
-    package var description: String { value.description }
+    package var description: String { wrappedValue.description }
 }
 
 extension Indirect: CustomDebugStringConvertible where T: CustomDebugStringConvertible {
-    package var debugDescription: String { value.debugDescription }
+    package var debugDescription: String { wrappedValue.debugDescription }
 }
 
 extension Indirect: Forma::Decodable where T: Forma::Decodable {
@@ -51,12 +59,12 @@ extension Indirect: Forma::Encodable where T: Forma::Encodable {
         to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
         with context: inout EncodingContext,
     ) throws(Forma::EncodingError) {
-        try value.encode(to: &encoder, with: &context)
+        try wrappedValue.encode(to: &encoder, with: &context)
     }
 }
 
 extension Indirect: Swift::Encodable where T: Swift::Encodable {
     package func encode(to encoder: any Swift::Encoder) throws {
-        try value.encode(to: encoder)
+        try wrappedValue.encode(to: encoder)
     }
 }

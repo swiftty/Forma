@@ -251,21 +251,9 @@ extension OpenAPIDocument {
         package var externalDocs: OpenAPIDocument.ExternalDocs?
         package var xml: OpenAPIDocument.XML?
 
-        private var _items: Indirect<OpenAPIDocument.Schema>?
-        private var _additionalProperties: Indirect<OpenAPIDocument.Schema>?
-        private var _not: Indirect<OpenAPIDocument.Schema>?
-
-        package var items: OpenAPIDocument.Schema? {
-            _items?.value
-        }
-
-        package var additionalProperties: OpenAPIDocument.Schema? {
-            _additionalProperties?.value
-        }
-
-        package var not: OpenAPIDocument.Schema? {
-            _not?.value
-        }
+        @Indirect package var items: OpenAPIDocument.Schema?
+        @Indirect package var additionalProperties: OpenAPIDocument.Schema?
+        @Indirect package var not: OpenAPIDocument.Schema?
 
         private enum CodingKeys: String, CodingKey {
             case ref = "$ref"
@@ -280,18 +268,90 @@ extension OpenAPIDocument {
             case writeOnly
             case required
             case properties
-            case _items = "items"
-            case _additionalProperties = "additionalProperties"
+            case items
+            case additionalProperties
             case allOf
             case oneOf
             case anyOf
-            case _not = "not"
+            case not
             case discriminator
             case maximum
             case minimum
             case pattern
             case externalDocs
             case xml
+        }
+
+        // A property wrapper's backing storage is non-optional, so the
+        // synthesized `Swift.Decodable` conformance would require every wrapped
+        // key to be present. The wrapped values are optional, so decode and
+        // encode them with `decodeIfPresent`/`encodeIfPresent` instead.
+        package init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.ref = try container.decodeIfPresent(String.self, forKey: .ref)
+            self.title = try container.decodeIfPresent(String.self, forKey: .title)
+            self.description = try container.decodeIfPresent(String.self, forKey: .description)
+            self.type = try container.decodeIfPresent(String.self, forKey: .type)
+            self.format = try container.decodeIfPresent(String.self, forKey: .format)
+            self.enumeration = try container.decodeIfPresent([String].self, forKey: .enumeration)
+            self.nullable = try container.decodeIfPresent(Bool.self, forKey: .nullable)
+            self.deprecated = try container.decodeIfPresent(Bool.self, forKey: .deprecated)
+            self.readOnly = try container.decodeIfPresent(Bool.self, forKey: .readOnly)
+            self.writeOnly = try container.decodeIfPresent(Bool.self, forKey: .writeOnly)
+            self.required = try container.decodeIfPresent([String].self, forKey: .required)
+            self.properties = try container.decodeIfPresent(
+                KeyValuePairs<String, OpenAPIDocument.Schema>.self,
+                forKey: .properties,
+            )
+            self.items = try container.decodeIfPresent(OpenAPIDocument.Schema.self, forKey: .items)
+            self.additionalProperties = try container.decodeIfPresent(
+                OpenAPIDocument.Schema.self,
+                forKey: .additionalProperties,
+            )
+            self.allOf = try container.decodeIfPresent([OpenAPIDocument.Schema].self, forKey: .allOf)
+            self.oneOf = try container.decodeIfPresent([OpenAPIDocument.Schema].self, forKey: .oneOf)
+            self.anyOf = try container.decodeIfPresent([OpenAPIDocument.Schema].self, forKey: .anyOf)
+            self.not = try container.decodeIfPresent(OpenAPIDocument.Schema.self, forKey: .not)
+            self.discriminator = try container.decodeIfPresent(
+                OpenAPIDocument.Discriminator.self,
+                forKey: .discriminator,
+            )
+            self.maximum = try container.decodeIfPresent(Double.self, forKey: .maximum)
+            self.minimum = try container.decodeIfPresent(Double.self, forKey: .minimum)
+            self.pattern = try container.decodeIfPresent(String.self, forKey: .pattern)
+            self.externalDocs = try container.decodeIfPresent(
+                OpenAPIDocument.ExternalDocs.self,
+                forKey: .externalDocs,
+            )
+            self.xml = try container.decodeIfPresent(OpenAPIDocument.XML.self, forKey: .xml)
+        }
+
+        package func encode(to encoder: any Swift.Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encodeIfPresent(ref, forKey: .ref)
+            try container.encodeIfPresent(title, forKey: .title)
+            try container.encodeIfPresent(description, forKey: .description)
+            try container.encodeIfPresent(type, forKey: .type)
+            try container.encodeIfPresent(format, forKey: .format)
+            try container.encodeIfPresent(enumeration, forKey: .enumeration)
+            try container.encodeIfPresent(nullable, forKey: .nullable)
+            try container.encodeIfPresent(deprecated, forKey: .deprecated)
+            try container.encodeIfPresent(readOnly, forKey: .readOnly)
+            try container.encodeIfPresent(writeOnly, forKey: .writeOnly)
+            try container.encodeIfPresent(required, forKey: .required)
+            try container.encodeIfPresent(properties, forKey: .properties)
+            try container.encodeIfPresent(items, forKey: .items)
+            try container.encodeIfPresent(additionalProperties, forKey: .additionalProperties)
+            try container.encodeIfPresent(allOf, forKey: .allOf)
+            try container.encodeIfPresent(oneOf, forKey: .oneOf)
+            try container.encodeIfPresent(anyOf, forKey: .anyOf)
+            try container.encodeIfPresent(not, forKey: .not)
+            try container.encodeIfPresent(discriminator, forKey: .discriminator)
+            try container.encodeIfPresent(maximum, forKey: .maximum)
+            try container.encodeIfPresent(minimum, forKey: .minimum)
+            try container.encodeIfPresent(pattern, forKey: .pattern)
+            try container.encodeIfPresent(externalDocs, forKey: .externalDocs)
+            try container.encodeIfPresent(xml, forKey: .xml)
         }
     }
 
