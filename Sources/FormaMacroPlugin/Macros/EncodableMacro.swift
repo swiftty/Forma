@@ -11,11 +11,34 @@ struct EncodableMacro: ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext,
     ) throws -> [ExtensionDeclSyntax] {
+        // `RawRepresentable` types encode the raw value instead of their
+        // members, including enums backed by a raw type.
+        if (declaration.is(StructDeclSyntax.self) || declaration.is(EnumDeclSyntax.self)),
+            declaration.isRawRepresentable
+        {
+            if declaration.hasMacroAttribute(named: "Decodable") {
+                context.diagnose(
+                    Diagnostic(
+                        node: node,
+                        message: EncodableMacroDiagnostic.preferCodable,
+                    )
+                )
+            }
+
+            // A manual conformance already provides everything the macro would add.
+            guard !declaration.hasManualEncodableConformance else {
+                return []
+            }
+            return [
+                rawRepresentableConformanceExtension(type, conformance: "Forma::Encodable")
+            ]
+        }
+
         guard let structDecl = declaration.as(StructDeclSyntax.self) else {
             context.diagnose(
                 Diagnostic(
                     node: Syntax(declaration),
-                    message: EncodableMacroDiagnostic.requiresStruct,
+                    message: EncodableMacroDiagnostic.requiresStructOrRawRepresentableType,
                 )
             )
             return []
@@ -208,12 +231,14 @@ private extension EncodableMacro {
 
 // MARK: - Helpers
 
-private extension StructDeclSyntax {
+private extension DeclGroupSyntax {
     /// A manual conformance already provides everything the macro would add.
     var hasManualEncodableConformance: Bool {
         inheritedTypeNames.contains(where: isEncodableTypeName)
     }
+}
 
+private extension StructDeclSyntax {
     /// Whether the structure already declares an encoding function the macro
     /// would generate.
     var hasEncodableFunction: Bool {
@@ -250,9 +275,9 @@ private struct EncodableMacroDiagnostic: DiagnosticMessage {
         self.severity = severity
     }
 
-    static let requiresStruct = Self(
-        message: "@Encodable can only be applied to a structure.",
-        id: "requires-struct",
+    static let requiresStructOrRawRepresentableType = Self(
+        message: "@Encodable can only be applied to a structure or a RawRepresentable type.",
+        id: "requires-struct-or-raw-representable-type",
     )
 
     static let unsupportedPropertyPattern = Self(

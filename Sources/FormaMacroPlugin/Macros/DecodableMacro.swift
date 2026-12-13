@@ -21,6 +21,7 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
         in context: some MacroExpansionContext,
     ) throws -> [DeclSyntax] {
         guard let structDecl = declaration.as(StructDeclSyntax.self),
+            !structDecl.isRawRepresentable,
             !structDecl.hasManualDecodableConformance,
             !structDecl.hasDecodableInitializer,
             isNested(structDecl, in: context)
@@ -46,11 +47,25 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
         conformingTo protocols: [TypeSyntax],
         in context: some MacroExpansionContext,
     ) throws -> [ExtensionDeclSyntax] {
+        // `RawRepresentable` types decode the raw value instead of their
+        // members, including enums backed by a raw type.
+        if (declaration.is(StructDeclSyntax.self) || declaration.is(EnumDeclSyntax.self)),
+            declaration.isRawRepresentable
+        {
+            // A manual conformance already provides everything the macro would add.
+            guard !declaration.hasManualDecodableConformance else {
+                return []
+            }
+            return [
+                rawRepresentableConformanceExtension(type, conformance: "Forma::Decodable")
+            ]
+        }
+
         guard let structDecl = declaration.as(StructDeclSyntax.self) else {
             context.diagnose(
                 Diagnostic(
                     node: Syntax(declaration),
-                    message: DecodableMacroDiagnostic.requiresStruct,
+                    message: DecodableMacroDiagnostic.requiresStructOrRawRepresentableType,
                 )
             )
             return []
@@ -408,12 +423,14 @@ private extension DecodableMacro {
 
 // MARK: - Helpers
 
-private extension StructDeclSyntax {
+private extension DeclGroupSyntax {
     /// A manual conformance already provides everything the macro would add.
     var hasManualDecodableConformance: Bool {
         inheritedTypeNames.contains(where: isDecodableTypeName)
     }
+}
 
+private extension StructDeclSyntax {
     /// Whether the structure already declares an initializer the macro would
     /// generate.
     var hasDecodableInitializer: Bool {
@@ -509,9 +526,9 @@ private struct DecodableMacroDiagnostic: DiagnosticMessage {
         self.severity = severity
     }
 
-    static let requiresStruct = Self(
-        message: "@Decodable can only be applied to a structure.",
-        id: "requires-struct",
+    static let requiresStructOrRawRepresentableType = Self(
+        message: "@Decodable can only be applied to a structure or a RawRepresentable type.",
+        id: "requires-struct-or-raw-representable-type",
     )
 
     static let unsupportedPropertyPattern = Self(

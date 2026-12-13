@@ -1,6 +1,6 @@
 import FormaCore
 
-/// Generates a `Decodable` conformance for a structure.
+/// Generates a `Decodable` conformance for a structure or a `RawRepresentable` type.
 ///
 /// The generated conformance decodes every stored instance property whose type
 /// is explicitly written in the declaration. A nested `CodingKeys` enum is
@@ -10,11 +10,21 @@ import FormaCore
 /// declares aliases for the property types inside the structure so that they
 /// keep resolving in their original lexical scope.
 ///
+/// For a `RawRepresentable` type, including an enum backed by a raw type, the
+/// conformance is provided by the `RawRepresentable` support in FormaCore,
+/// which decodes the raw value instead of the members.
+///
 /// ```swift
 /// @Decodable
 /// struct User {
 ///     let id: Int
 ///     let name: String
+/// }
+///
+/// @Decodable
+/// enum Role: String {
+///     case admin
+///     case member
 /// }
 /// ```
 ///

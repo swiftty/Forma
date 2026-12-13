@@ -327,6 +327,158 @@ private func `empty structure`() {
 }
 
 @Test
+private func `raw representable enum`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        enum Foo: String {
+            case a
+            case b
+        }
+        """,
+        expandedSource: """
+            enum Foo: String {
+                case a
+                case b
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw representable enum with an explicit conformance`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        enum Foo: RawRepresentable {
+            case a
+        }
+        """,
+        expandedSource: """
+            enum Foo: RawRepresentable {
+                case a
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw representable enum with a Swift qualified conformance`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        enum Foo: Swift::RawRepresentable {
+            case a
+        }
+        """,
+        expandedSource: """
+            enum Foo: Swift::RawRepresentable {
+                case a
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw value type qualified with Swift`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        enum Foo: Swift::String {
+            case a
+        }
+        """,
+        expandedSource: """
+            enum Foo: Swift::String {
+                case a
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `enum declaring raw value requirements`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        enum Foo {
+            case a
+
+            var rawValue: String {
+                "a"
+            }
+
+            init?(rawValue: String) {
+                self = .a
+            }
+        }
+        """,
+        expandedSource: """
+            enum Foo {
+                case a
+
+                var rawValue: String {
+                    "a"
+                }
+
+                init?(rawValue: String) {
+                    self = .a
+                }
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw representable structure`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        struct Foo: RawRepresentable {
+            let rawValue: Int
+
+            init?(rawValue: Int) {
+                self.rawValue = rawValue
+            }
+        }
+        """,
+        expandedSource: """
+            struct Foo: RawRepresentable {
+                let rawValue: Int
+
+                init?(rawValue: Int) {
+                    self.rawValue = rawValue
+                }
+            }
+
+            extension Foo: Forma::Decodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
 private func `nested structure`() {
     assertMacroExpansion(
         """
@@ -1140,7 +1292,7 @@ private func `non-struct declarations are rejected`() {
             """,
         diagnostics: [
             DiagnosticSpec(
-                message: "@Decodable can only be applied to a structure.",
+                message: "@Decodable can only be applied to a structure or a RawRepresentable type.",
                 line: 1,
                 column: 1,
             )

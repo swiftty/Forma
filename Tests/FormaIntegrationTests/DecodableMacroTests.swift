@@ -66,6 +66,27 @@
     }
 
     @Decodable
+    private enum MacroEnumRecord: String, Equatable {
+        case swift
+        case forma
+    }
+
+    @Decodable
+    private enum MacroIntEnumRecord: Int, Equatable {
+        case first = 1
+        case second = 2
+    }
+
+    @Decodable
+    private struct MacroRawRepresentableRecord: RawRepresentable, Equatable {
+        var rawValue: String
+
+        init?(rawValue: String) {
+            self.rawValue = rawValue
+        }
+    }
+
+    @Decodable
     struct Parent {
         var child: Child
     }
@@ -212,6 +233,35 @@
         )
 
         #expect(value == MacroCustomKeyRecord(value: 7))
+    }
+
+    @Test
+    private func `decodable macro decodes raw representable enums`() throws {
+        #expect(try JSONDecoder().decode(MacroEnumRecord.self, from: data(#""swift""#)) == .swift)
+        #expect(try JSONDecoder().decode(MacroIntEnumRecord.self, from: data("2")) == .second)
+    }
+
+    @Test
+    private func `decodable macro reports an invalid enum raw value`() throws {
+        do {
+            _ = try JSONDecoder().decode(MacroEnumRecord.self, from: data(#""unknown""#))
+            Issue.record("Expected a data corruption error")
+        } catch {
+            guard case .dataCorrupted = (error as DecodingError) else {
+                Issue.record("Expected a data corruption error, received \(error)")
+                return
+            }
+        }
+    }
+
+    @Test
+    private func `decodable macro decodes raw representable structures by raw value`() throws {
+        let value = try JSONDecoder().decode(
+            MacroRawRepresentableRecord.self,
+            from: data(#""swift""#),
+        )
+
+        #expect(value == MacroRawRepresentableRecord(rawValue: "swift"))
     }
 
     @Test

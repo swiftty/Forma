@@ -212,6 +212,58 @@ private func `empty structure`() {
 }
 
 @Test
+private func `raw representable enum`() {
+    assertMacroExpansion(
+        """
+        @Encodable
+        enum Foo: Int {
+            case a
+            case b
+        }
+        """,
+        expandedSource: """
+            enum Foo: Int {
+                case a
+                case b
+            }
+
+            extension Foo: Forma::Encodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `raw representable structure`() {
+    assertMacroExpansion(
+        """
+        @Encodable
+        struct Foo: RawRepresentable {
+            let rawValue: Int
+
+            init?(rawValue: Int) {
+                self.rawValue = rawValue
+            }
+        }
+        """,
+        expandedSource: """
+            struct Foo: RawRepresentable {
+                let rawValue: Int
+
+                init?(rawValue: Int) {
+                    self.rawValue = rawValue
+                }
+            }
+
+            extension Foo: Forma::Encodable {
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
 private func `computed and static properties are ignored`() {
     assertMacroExpansion(
         """
@@ -485,7 +537,7 @@ private func `non-struct declarations are rejected`() {
             """,
         diagnostics: [
             DiagnosticSpec(
-                message: "@Encodable can only be applied to a structure.",
+                message: "@Encodable can only be applied to a structure or a RawRepresentable type.",
                 line: 1,
                 column: 1,
             )
