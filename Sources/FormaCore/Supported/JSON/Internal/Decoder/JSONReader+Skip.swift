@@ -2,51 +2,100 @@
     extension JSONReader {
         /// Consumes one JSON value without producing it.
         ///
-        /// This is used by keyed containers to walk over values that have not been
-        /// requested yet. The value may be any JSON5 value, including nested
-        /// objects and arrays.
+        /// This is used by keyed containers to walk over values that have not
+        /// been requested yet. The value may be any JSON5 value, including nested
+        /// objects and arrays. Containers are tracked with a bitmask (and an
+        /// array only beyond 64 levels), so the nesting depth is limited by the
+        /// input, not by the thread stack.
         @usableFromInline
         mutating func skipValue() throws(JSONError) {
-            let ch = try consumeWhitespaceAndPeek()
-            switch ch {
-            case ._leftBrace:
-                try skipObject()
+            // Bit `depth` is set when the container at that depth is an array.
+            var kinds: UInt64 = 0
+            var overflowKinds: [Bool] = []
+            var depth = 0
+            var needsValue = true
 
-            case ._leftBracket:
-                try skipArray()
+            while true {
+                if needsValue {
+                    let ch = try consumeWhitespaceAndPeek()
+                    switch ch {
+                    case ._leftBrace:
+                        try parseDictionaryBeginning()
+                        if try expectDictionaryInfix(initial: true) {
+                            if depth < 64 {
+                                kinds &= ~(UInt64(1) << UInt64(depth))
+                            } else {
+                                overflowKinds.append(false)
+                            }
+                            depth += 1
+                            try skipObjectKey()
+                        } else {
+                            needsValue = false
+                        }
 
-            case ._doubleQuote, ._singleQuote:
-                try skipString(quote: ch)
+                    case ._leftBracket:
+                        try parseArrayBeginning()
+                        if try expectArrayInfix(initial: true) {
+                            if depth < 64 {
+                                kinds |= UInt64(1) << UInt64(depth)
+                            } else {
+                                overflowKinds.append(true)
+                            }
+                            depth += 1
+                        } else {
+                            needsValue = false
+                        }
 
-            default:
-                try skipScalar()
-            }
-        }
+                    case ._doubleQuote, ._singleQuote:
+                        try skipString(quote: ch)
+                        needsValue = false
 
-        private mutating func skipObject() throws(JSONError) {
-            try parseDictionaryBeginning()
-
-            var isInitial = true
-            while try expectDictionaryInfix(initial: isInitial) {
-                if let ch = source[scalar: cursor], ch == ._doubleQuote || ch == ._singleQuote {
-                    try skipString(quote: ch)
+                    default:
+                        try skipScalar()
+                        needsValue = false
+                    }
                 } else {
-                    try skipIdentifier()
+                    guard depth > 0 else {
+                        return
+                    }
+
+                    let isArray =
+                        depth <= 64
+                        ? kinds & (UInt64(1) << UInt64(depth - 1)) != 0
+                        : overflowKinds[depth - 65]
+
+                    if isArray {
+                        if try expectArrayInfix(initial: false) {
+                            needsValue = true
+                        } else {
+                            depth -= 1
+                            if depth >= 64 {
+                                overflowKinds.removeLast()
+                            }
+                        }
+                    } else {
+                        if try expectDictionaryInfix(initial: false) {
+                            try skipObjectKey()
+                            needsValue = true
+                        } else {
+                            depth -= 1
+                            if depth >= 64 {
+                                overflowKinds.removeLast()
+                            }
+                        }
+                    }
                 }
-                try expectDictionaryKeySeparator()
-                try skipValue()
-                isInitial = false
             }
         }
 
-        private mutating func skipArray() throws(JSONError) {
-            try parseArrayBeginning()
-
-            var isInitial = true
-            while try expectArrayInfix(initial: isInitial) {
-                try skipValue()
-                isInitial = false
+        private mutating func skipObjectKey() throws(JSONError) {
+            let ch = try consumeWhitespaceAndPeek()
+            if ch == ._doubleQuote || ch == ._singleQuote {
+                try skipString(quote: ch)
+            } else {
+                _ = try parseIdentifierRange()
             }
+            try expectDictionaryKeySeparator()
         }
 
         private mutating func skipString(quote: Unicode.Scalar) throws(JSONError) {
@@ -82,10 +131,6 @@
                     cursor.increment(by: ch.utf8.count)
                 }
             }
-        }
-
-        private mutating func skipIdentifier() throws(JSONError) {
-            _ = try parseIdentifierRange()
         }
 
         private mutating func skipScalar() throws(JSONError) {

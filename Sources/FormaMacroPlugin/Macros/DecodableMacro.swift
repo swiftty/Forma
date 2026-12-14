@@ -130,7 +130,6 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
 
 private struct StoredProperty {
     let name: String
-    let storageName: String
     let type: String
     /// The initializer expression used to infer `type` when the declaration
     /// omits a type annotation.
@@ -138,6 +137,14 @@ private struct StoredProperty {
     /// Whether the declared type is syntactically optional. `nil` when the
     /// type was inferred from a default value.
     let isOptional: Bool?
+    /// Whether the property is wrapped by `Deferred`, in which case `type` is
+    /// the wrapper type and the backing storage is decoded instead.
+    let isDeferred: Bool
+
+    var storageName: String { "_$\(name)" }
+
+    /// The compiler-synthesized backing storage of a property wrapper.
+    var backingName: String { "_\(name)" }
 
     /// Name of the alias the macro declares inside the structure for `type`.
     var typeAliasName: String { "_$\(name)Type" }
@@ -191,6 +198,7 @@ private extension DecodableMacro {
                 let typeSource: String
                 let inferredDefault: String?
                 let isOptional: Bool?
+                var isDeferred = false
 
                 if let type = binding.typeAnnotation?.type {
                     if let nonDecodableType = type.firstNonCodableType {
@@ -208,7 +216,15 @@ private extension DecodableMacro {
                         continue
                     }
 
-                    typeSource = type.trimmedDescription
+                    // A `@Deferred` property is stored in the wrapper's backing
+                    // storage, so decode the wrapper type to let it capture the
+                    // value instead of decoding the nested value eagerly.
+                    if let wrapper = deferredWrapperName(of: variable) {
+                        typeSource = "\(wrapper)<\(type.trimmedDescription)>"
+                        isDeferred = true
+                    } else {
+                        typeSource = type.trimmedDescription
+                    }
                     inferredDefault = nil
                     isOptional = type.isOptionalType
                 } else {
@@ -234,10 +250,10 @@ private extension DecodableMacro {
                 properties.append(
                     StoredProperty(
                         name: name,
-                        storageName: "_$\(name)",
                         type: typeSource,
                         inferredDefault: inferredDefault,
                         isOptional: isOptional,
+                        isDeferred: isDeferred,
                     )
                 )
             }
@@ -309,7 +325,13 @@ private extension DecodableMacro {
         for property in properties {
             switch property.isOptional {
             case .some(true):
-                lines.append("    self.\(property.name) = _storage.\(property.storageName) ?? nil")
+                if property.isDeferred {
+                    lines.append(
+                        "    self.\(property.backingName) = _storage.\(property.storageName) ?? \(property.reference(typeAliasesProperties: typeAliasesProperties)).resolvedNil"
+                    )
+                } else {
+                    lines.append("    self.\(property.name) = _storage.\(property.storageName) ?? nil")
+                }
 
             case .some(false):
                 lines.append(contentsOf: [
@@ -321,7 +343,7 @@ private extension DecodableMacro {
                     "            )",
                     "        )",
                     "    }",
-                    "    self.\(property.name) = \(property.storageName)",
+                    "    self.\(property.isDeferred ? property.backingName : property.name) = \(property.storageName)",
                 ])
 
             case .none:
@@ -448,6 +470,27 @@ private extension StructDeclSyntax {
             return labels[1] == "context" || labels[1] == "with"
         }
     }
+}
+
+/// The name of the `Deferred` property wrapper attribute as written, if any.
+///
+/// Only `Deferred` is special-cased: the macro cannot resolve conformances, and
+/// other wrappers (e.g. `Published`) may not be decodable themselves, so they
+/// keep being decoded through their wrapped value.
+private func deferredWrapperName(of variable: VariableDeclSyntax) -> String? {
+    for element in variable.attributes {
+        guard case .attribute(let attribute) = element else {
+            continue
+        }
+        let name = attribute.attributeName.trimmedDescription
+        if name == "Deferred"
+            || name == "Forma.Deferred"
+            || name == "Forma::Deferred"
+        {
+            return name
+        }
+    }
+    return nil
 }
 
 /// Whether the declaration is nested inside another type or extension.

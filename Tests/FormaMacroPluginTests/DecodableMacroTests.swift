@@ -1300,3 +1300,171 @@ private func `non-struct declarations are rejected`() {
         macros: macros,
     )
 }
+
+@Test
+private func `deferred property wrapper decodes the backing storage`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        struct Foo {
+            @Deferred var items: [Int]?
+        }
+        """,
+        expandedSource: """
+            struct Foo {
+                @Deferred var items: [Int]?
+            }
+
+            extension Foo: Forma::Decodable {
+                init(
+                    from decoder: inout some Forma::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(Forma::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu_()
+                    let _propertyDecoder = Forma::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(Forma::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .items:
+                            _storage._$items = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Deferred<[Int]?>.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.items, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    self._items = _storage._$items ?? Deferred<[Int]?>.resolvedNil
+                }
+
+                private enum __macro_local_15PropertyStoragefMu_Helpers {
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu_ {
+                    var _$items: Deferred<[Int]?>?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case items
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `module qualified deferred property wrapper decodes the backing storage`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        struct Foo {
+            @Forma::Deferred var items: [Int]?
+        }
+        """,
+        expandedSource: """
+            struct Foo {
+                @Forma::Deferred var items: [Int]?
+            }
+
+            extension Foo: Forma::Decodable {
+                init(
+                    from decoder: inout some Forma::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(Forma::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu_()
+                    let _propertyDecoder = Forma::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(Forma::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .items:
+                            _storage._$items = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, Forma::Deferred<[Int]?>.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.items, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    self._items = _storage._$items ?? Forma::Deferred<[Int]?>.resolvedNil
+                }
+
+                private enum __macro_local_15PropertyStoragefMu_Helpers {
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @_disfavoredOverload
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                private struct __macro_local_15PropertyStoragefMu_ {
+                    var _$items: Forma::Deferred<[Int]?>?
+                }
+
+                private enum CodingKeys: String, CodingKey {
+                    case items
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
