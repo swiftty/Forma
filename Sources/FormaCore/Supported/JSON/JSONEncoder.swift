@@ -3,7 +3,13 @@
     public import struct Foundation::Date
     public import class Foundation::DateFormatter
 
+    /// An object that encodes instances of data types as JSON.
+    ///
+    /// ```swift
+    /// let data = try JSONEncoder().encode(user)
+    /// ```
     public struct JSONEncoder: ~Copyable, ~Escapable {
+        /// The strategies and formatting used when encoding JSON.
         public struct Options: Sendable {
             /// The output formatting options that determine the readability, size, and element order of an encoded JSON object.
             public struct OutputFormatting: OptionSet, Sendable {

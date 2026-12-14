@@ -1,10 +1,16 @@
+/// The location of a value inside a serialized document, from the root.
+///
+/// Each component is a string key, an integer key or an array index. Errors
+/// report the coding path of the value that failed.
 public struct CodingPath: Sendable, Equatable {
+    /// One step of a ``CodingPath``.
     public enum Component: Sendable, Hashable {
         case stringKey(String)
         case intKey(Int)
         case index(Int)
     }
 
+    /// The components from the root, outermost first.
     public var components: [Component]
 
     public init(components: [Component] = []) {

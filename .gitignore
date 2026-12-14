@@ -18,3 +18,6 @@ DerivedData/
 benchmark-compare.md
 benchmark-check.md
 Benchmarks/FormaDecoderBenchmark/Fixtures/openapi.oas.json
+
+# DocC build output
+*.doccarchive

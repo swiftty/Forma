@@ -1,3 +1,7 @@
+/// A description of how to encode one value into a container.
+///
+/// Used with ``KeyedEncodingContainer`` and ``UnkeyedEncodingContainer`` to
+/// encode several values in a single call, as a pack.
 public struct ContainerValueEncoder<Value: ~Copyable, Context: ~Copyable & ~Escapable> {
     @usableFromInline
     let encode:

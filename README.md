@@ -90,12 +90,12 @@ extension User: Decodable {
         case id
         case name
     }
-    
+
     init(
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void
     ) throws(DecodingError) {
-        self = try decoder.decode(keyedBy: CodingKeys.self) { container throws(DecodingError) in
+        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
             try container.decode(
                 to: User.init,
                 (
@@ -106,4 +106,21 @@ extension User: Decodable {
         }
     }
 }
+```
+
+## Documentation
+
+The documentation is written with DocC. Each module has its own catalog
+(`Forma`, `FormaCore`, `FormaMacros`); the following script builds them and
+merges the archives into one:
+
+```sh
+Scripts/generate-documentation.sh
+```
+
+The merged archive is written to `.build/documentation/Forma.doccarchive`.
+To preview a single module:
+
+```sh
+swift package preview-documentation --target Forma
 ```
