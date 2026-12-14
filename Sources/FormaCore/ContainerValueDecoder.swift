@@ -1,3 +1,7 @@
+/// A description of how to decode one value from a container.
+///
+/// Used with ``KeyedDecodingContainer`` and ``UnkeyedDecodingContainer`` to
+/// decode several values in a single call, as a pack.
 public struct ContainerValueDecoder<Out: ~Copyable, Context: ~Copyable & ~Escapable> {
     @usableFromInline
     let _decode: (inout any Decoder & ~Escapable, inout Context) throws(DecodingError) -> Out

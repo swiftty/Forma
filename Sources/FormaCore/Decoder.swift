@@ -2,6 +2,14 @@ public import struct Foundation::CGFloat
 public import struct Foundation::Data
 public import struct Foundation::Date
 
+/// A type that can be decoded from a serialized representation.
+///
+/// This is Forma's `Decodable`, which is separate from the standard library's
+/// `Decodable`. A conformance decodes itself from a decoder passed as
+/// `inout some Decoder & ~Escapable` and reports failures as ``DecodingError``.
+///
+/// The `@Decodable` macro generates conformances for structures and
+/// `RawRepresentable` types.
 public protocol Decodable: ~Copyable {
     associatedtype DecodingContext: ~Copyable & ~Escapable = Void
 
@@ -10,7 +18,12 @@ public protocol Decodable: ~Copyable {
 
 // MARK: -
 
+/// A type that decodes values from a serialized representation.
+///
+/// Decoders are `~Escapable`: they may borrow the storage of the input. Every
+/// decoding method is `mutating` and advances the decoder's position.
 public protocol Decoder: ~Escapable {
+    /// The location of the decoder in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -228,9 +241,14 @@ extension Decoder where Self: ~Escapable {
 
 // MARK: - JSONKeyedDecodingContainer
 
+/// A container of keyed values, such as the members of a JSON object.
+///
+/// Values are decoded as a pack of ``ContainerValueDecoder`` values, one per
+/// key, and passed to a closure that builds the result.
 public protocol KeyedDecodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
+    /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -334,6 +352,7 @@ extension KeyedDecodingContainer where Self: ~Escapable {
     }
 }
 
+/// A type-erased keyed decoding container.
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
 
     @inlinable
@@ -434,8 +453,13 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 
 // MARK: - JSONUnkeyedDecodingContainer
 
+/// A container of ordered values, such as the elements of a JSON array.
+///
+/// Values are decoded as a pack of ``ContainerValueDecoder`` values, one per
+/// index, and passed to a closure that builds the result.
 public protocol UnkeyedDecodingContainer: ~Escapable {
 
+    /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -466,6 +490,7 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
     }
 }
 
+/// A type-erased unkeyed decoding container.
 public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable {
 
     @inlinable

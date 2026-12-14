@@ -2,6 +2,15 @@ public import struct Foundation::CGFloat
 public import struct Foundation::Data
 public import struct Foundation::Date
 
+/// A type that can be encoded into a serialized representation.
+///
+/// This is Forma's `Encodable`, which is separate from the standard library's
+/// `Encodable`. A conformance encodes itself to an encoder passed as
+/// `inout some Encoder & ~Copyable & ~Escapable` and reports failures as
+/// ``EncodingError``.
+///
+/// The `@Encodable` macro generates conformances for structures and
+/// `RawRepresentable` types.
 public protocol Encodable: ~Copyable {
     associatedtype EncodingContext: ~Copyable & ~Escapable = Void
 
@@ -13,7 +22,12 @@ public protocol Encodable: ~Copyable {
 
 // MARK: -
 
+/// A type that encodes values into a serialized representation.
+///
+/// Encoders are `~Copyable` and `~Escapable`: they may own or borrow their
+/// storage. Every encoding method is `mutating` and advances the encoder.
 public protocol Encoder: ~Copyable, ~Escapable {
+    /// The location of the encoder in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -114,9 +128,14 @@ public protocol Encoder: ~Copyable, ~Escapable {
 
 // MARK: - KeyedEncodingContainer
 
+/// A container of keyed values, such as the members of a JSON object.
+///
+/// Values are encoded from a pack of ``ContainerValueEncoder`` values, one per
+/// key.
 public protocol KeyedEncodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
+    /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -150,6 +169,7 @@ extension KeyedEncodingContainer where Self: ~Escapable {
     }
 }
 
+/// A type-erased keyed encoding container.
 public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
 
     @inlinable
@@ -216,8 +236,13 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
 
 // MARK: - UnkeyedEncodingContainer
 
+/// A container of ordered values, such as the elements of a JSON array.
+///
+/// Values are encoded from a pack of ``ContainerValueEncoder`` values, one per
+/// index.
 public protocol UnkeyedEncodingContainer: ~Escapable {
 
+    /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
     @_lifetime(self: copy self)
@@ -240,6 +265,7 @@ extension UnkeyedEncodingContainer where Self: ~Escapable {
     }
 }
 
+/// A type-erased unkeyed encoding container.
 public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
 
     @inlinable

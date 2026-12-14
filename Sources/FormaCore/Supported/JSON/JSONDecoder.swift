@@ -3,7 +3,18 @@
     public import struct Foundation::Date
     public import class Foundation::DateFormatter
 
+    /// An object that decodes instances of data types from JSON or JSON5 documents.
+    ///
+    /// Both JSON and JSON5 are accepted. JSON5 features such as comments,
+    /// single-quoted strings, unquoted keys, trailing commas and hexadecimal
+    /// numbers need no configuration.
+    ///
+    /// ```swift
+    /// let data = Data(#"{"id": 1, "name": "swift"}"#.utf8)
+    /// let user = try JSONDecoder().decode(User.self, from: data)
+    /// ```
     public struct JSONDecoder: ~Copyable, ~Escapable {
+        /// The strategies used when decoding JSON.
         public struct Options: Sendable {
             /// The strategies available for formatting dates when decoding them from JSON.
             public enum DateDecodingStrategy: Sendable {
