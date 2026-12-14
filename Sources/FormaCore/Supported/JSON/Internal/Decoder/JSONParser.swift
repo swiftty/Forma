@@ -88,6 +88,11 @@
             @usableFromInline
             var options: UnsafePointer<JSONDecoder.Options>
 
+            /// The worklist of deferred decodes shared by every nested parser,
+            /// created on first use.
+            @usableFromInline
+            var deferredDriver: DeferredDriver?
+
             @usableFromInline
             init(
                 reader: UnsafeMutablePointer<JSONReader>,

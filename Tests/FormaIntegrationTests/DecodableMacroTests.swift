@@ -66,6 +66,16 @@
     }
 
     @Decodable
+    private struct MacroDeferredRecord {
+        @Forma::Deferred var items: [Int]?
+    }
+
+    @Decodable
+    private struct MacroRequiredDeferredRecord {
+        @Deferred var count: Int
+    }
+
+    @Decodable
     private enum MacroEnumRecord: String, Equatable {
         case swift
         case forma
@@ -233,6 +243,31 @@
         )
 
         #expect(value == MacroCustomKeyRecord(value: 7))
+    }
+
+    @Test
+    private func `decodable macro decodes module qualified deferred wrappers`() throws {
+        let value = try JSONDecoder().decode(
+            MacroDeferredRecord.self,
+            from: data(#"{"items": [1, 2, 3]}"#),
+        )
+        #expect(value.items == [1, 2, 3])
+
+        let empty = try JSONDecoder().decode(MacroDeferredRecord.self, from: data("{}"))
+        #expect(empty.items == nil)
+    }
+
+    @Test
+    private func `decodable macro decodes required deferred wrappers`() throws {
+        let value = try JSONDecoder().decode(
+            MacroRequiredDeferredRecord.self,
+            from: data(#"{"count": 5}"#),
+        )
+        #expect(value.count == 5)
+
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(MacroRequiredDeferredRecord.self, from: data("{}"))
+        }
     }
 
     @Test

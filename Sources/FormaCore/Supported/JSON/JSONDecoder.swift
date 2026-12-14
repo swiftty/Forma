@@ -111,7 +111,9 @@
                     var reader = JSONReader(source: source, cursor: .zero)
                     return try withUnsafeMutablePointer(to: &reader) { reader throws(DecodingError) in
                         var parser = JSONParser(reader: reader, options: options)
-                        return try parser.decode(type)
+                        let result = try parser.decode(type)
+                        try parser.session.deferredDriver?.run()
+                        return result
                     }
                 }
             }
@@ -130,7 +132,9 @@
                     var reader = JSONReader(source: source, cursor: .zero)
                     return try withUnsafeMutablePointer(to: &reader) { reader throws(DecodingError) in
                         var parser = JSONParser(reader: reader, options: options)
-                        return try parser.decode(type, with: &context)
+                        let result = try parser.decode(type, with: &context)
+                        try parser.session.deferredDriver?.run()
+                        return result
                     }
                 }
             }

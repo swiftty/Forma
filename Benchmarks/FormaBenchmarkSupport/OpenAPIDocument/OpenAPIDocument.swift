@@ -240,10 +240,6 @@ extension OpenAPIDocument {
         package var readOnly: Bool?
         package var writeOnly: Bool?
         package var required: [String]?
-        package var properties: KeyValuePairs<String, OpenAPIDocument.Schema>?
-        package var allOf: [OpenAPIDocument.Schema]?
-        package var oneOf: [OpenAPIDocument.Schema]?
-        package var anyOf: [OpenAPIDocument.Schema]?
         package var discriminator: OpenAPIDocument.Discriminator?
         package var maximum: Double?
         package var minimum: Double?
@@ -251,9 +247,17 @@ extension OpenAPIDocument {
         package var externalDocs: OpenAPIDocument.ExternalDocs?
         package var xml: OpenAPIDocument.XML?
 
-        @Indirect package var items: OpenAPIDocument.Schema?
-        @Indirect package var additionalProperties: OpenAPIDocument.Schema?
-        @Indirect package var not: OpenAPIDocument.Schema?
+        // Recursive members are decoded through `Deferred`, which captures
+        // their source range and resolves them from a worklist after the root
+        // value is decoded. Decoding them eagerly would recurse once per
+        // nesting level and overflow the stack of deeply nested documents.
+        @Deferred package var properties: KeyValuePairs<String, OpenAPIDocument.Schema>?
+        @Deferred package var allOf: [OpenAPIDocument.Schema]?
+        @Deferred package var oneOf: [OpenAPIDocument.Schema]?
+        @Deferred package var anyOf: [OpenAPIDocument.Schema]?
+        @Deferred package var items: OpenAPIDocument.Schema?
+        @Deferred package var additionalProperties: OpenAPIDocument.Schema?
+        @Deferred package var not: OpenAPIDocument.Schema?
 
         private enum CodingKeys: String, CodingKey {
             case ref = "$ref"
@@ -282,10 +286,6 @@ extension OpenAPIDocument {
             case xml
         }
 
-        // A property wrapper's backing storage is non-optional, so the
-        // synthesized `Swift.Decodable` conformance would require every wrapped
-        // key to be present. The wrapped values are optional, so decode and
-        // encode them with `decodeIfPresent`/`encodeIfPresent` instead.
         package init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             self.ref = try container.decodeIfPresent(String.self, forKey: .ref)
