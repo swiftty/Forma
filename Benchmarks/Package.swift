@@ -11,13 +11,16 @@ let package = Package(
     dependencies: [
         .package(name: "Forma", path: ".."),
         .package(url: "https://github.com/ordo-one/benchmark", from: "1.44.0"),
+        .package(url: "https://github.com/swiftlang/swift-serialization", from: "0.1.1"),
         .package(url: "https://github.com/swiftty/swift-format-plugin", from: "1.0.0"),
     ],
     targets: [
         .target(
             name: "FormaBenchmarkSupport",
             dependencies: [
-                .product(name: "Forma", package: "Forma")
+                .product(name: "Forma", package: "Forma"),
+                .product(name: "Serialization", package: "swift-serialization"),
+                .product(name: "SerializationJSON", package: "swift-serialization"),
             ],
             path: "FormaBenchmarkSupport",
             swiftSettings: [
@@ -37,6 +40,8 @@ let package = Package(
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                .product(name: "Serialization", package: "swift-serialization"),
+                .product(name: "SerializationJSON", package: "swift-serialization"),
                 "FormaBenchmarkSupport",
             ],
             path: "FormaDecoderBenchmark",
@@ -61,6 +66,8 @@ let package = Package(
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                .product(name: "Serialization", package: "swift-serialization"),
+                .product(name: "SerializationJSON", package: "swift-serialization"),
                 "FormaBenchmarkSupport",
             ],
             path: "FormaEncoderBenchmark",

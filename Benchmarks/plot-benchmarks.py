@@ -18,10 +18,11 @@ Usage:
     3. Render:
        python3 Benchmarks/plot-benchmarks.py <data-dir> Benchmarks/Plots
 
-The script pairs Forma and Foundation results that exercise the same data
-(e.g. "Forma intDictionary" with "Foundation intDictionary") and draws them in
-the same panel. When several baselines are exported, the pull_request lines are
-solid and the main lines dashed. Each panel carries its own p50 summary.
+The script pairs Forma, Foundation and Serialization results that exercise the
+same data (e.g. "Forma intDictionary" with "Foundation intDictionary" and
+"Serialization intDictionary") and draws them in the same panel. When several
+baselines are exported, the pull_request lines are solid and the main lines
+dashed. Each panel carries its own p50 summary.
 Output per section: decode.svg / encode.svg for the wall clock metric plus
 decode-<metric>.svg / encode-<metric>.svg for the other metrics.
 """
@@ -33,6 +34,7 @@ import sys
 
 FORMA_COLOR = "#2563eb"
 FOUNDATION_COLOR = "#ea580c"
+SERIALIZATION_COLOR = "#16a34a"
 FASTER_COLOR = "#059669"
 SLOWER_COLOR = "#dc2626"
 
@@ -48,12 +50,27 @@ FONT = (
 )
 
 IMPL_PREFIXES = {
-    "FormaDecoderBenchmark": [("Forma", "Forma_"), ("Foundation", "Foundation_")],
+    "FormaDecoderBenchmark": [
+        ("Forma", "Forma_"),
+        ("Foundation", "Foundation_"),
+        ("Serialization", "Serialization_"),
+    ],
     "FormaEncoderBenchmark": [
         ("Forma", "FormaEncoder_"),
         ("Foundation", "Foundation_"),
+        ("Serialization", "Serialization_"),
     ],
 }
+
+IMPL_COLORS = {
+    "Forma": FORMA_COLOR,
+    "Foundation": FOUNDATION_COLOR,
+    "Serialization": SERIALIZATION_COLOR,
+}
+
+# Left-to-right legend order. Panels draw the implementations in reverse so
+# Forma stays on top.
+IMPL_ORDER = ["Forma", "Foundation", "Serialization"]
 
 SECTION_TITLES = {
     "FormaDecoderBenchmark": "Decode performance",
@@ -225,7 +242,43 @@ def log_ticks(lo, hi):
 
 def render_panel(x, y, width, height, title, metric_name, unit, bigger_is_better, series):
     """series: list of (label, baseline, color, values dict percentile -> value)."""
-    left, right, top, bottom = 66, 18, 62, 40
+    left, right, bottom = 66, 18, 40
+
+    # One p50 speedup per baseline and reference implementation, e.g.
+    # "Forma 3.4x vs Foundation (pull_request) - 2.1x vs Serialization".
+    pairs = {}
+    for label, baseline, _, values in series:
+        pairs.setdefault(baseline, {})[label] = values
+    summary_lines = []
+    for baseline in sorted(pairs, key=baseline_rank):
+        impls = pairs[baseline]
+        forma = impls.get("Forma")
+        if not forma or not forma.get(50):
+            continue
+        baseline_label = (
+            f'<tspan fill="{MUTED}"> ({esc(baseline)})</tspan>'
+            if len(pairs) > 1
+            else ""
+        )
+        spans = []
+        for reference in IMPL_ORDER[1:]:
+            reference_values = impls.get(reference)
+            if not reference_values or not reference_values.get(50):
+                continue
+            if bigger_is_better:
+                ratio = forma[50] / reference_values[50]
+            else:
+                ratio = reference_values[50] / forma[50]
+            color = FASTER_COLOR if ratio >= 1 else SLOWER_COLOR
+            spans.append(
+                f'<tspan font-weight="600" fill="{color}">{fmt_ratio(ratio)}</tspan>'
+                + f'<tspan fill="{MUTED}"> vs {esc(reference)}</tspan>'
+            )
+        if spans:
+            summary_lines.append(" · ".join(spans) + baseline_label)
+
+    # Each summary line needs its own row above the plot.
+    top = 62 + max(0, len(summary_lines) - 1) * 13
     plot_w = width - left - right
     plot_h = height - top - bottom
 
@@ -261,44 +314,22 @@ def render_panel(x, y, width, height, title, metric_name, unit, bigger_is_better
         f'fill="{TEXT}">{esc(title)}</text>'
     )
 
-    # One p50 speedup per baseline, e.g. "Forma 3.4x (pull_request) - 3.3x (main)".
-    pairs = {}
-    for label, baseline, _, values in series:
-        pairs.setdefault(baseline, {})[label] = values
-    ratio_spans = []
-    for baseline in sorted(pairs, key=baseline_rank):
-        impls = pairs[baseline]
-        forma = impls.get("Forma")
-        foundation = impls.get("Foundation")
-        if not forma or not foundation or not forma.get(50) or not foundation.get(50):
-            continue
-        if bigger_is_better:
-            ratio = forma[50] / foundation[50]
-        else:
-            ratio = foundation[50] / forma[50]
-        color = FASTER_COLOR if ratio >= 1 else SLOWER_COLOR
-        baseline_label = (
-            f'<tspan fill="{MUTED}"> ({esc(baseline)})</tspan>'
-            if len(pairs) > 1
-            else ""
-        )
-        ratio_spans.append(
-            f'<tspan font-weight="600" fill="{color}">{fmt_ratio(ratio)}</tspan>'
-            + baseline_label
-        )
-    if ratio_spans:
+    # One p50 speedup per baseline and reference implementation, e.g.
+    # "Forma 3.4x vs Foundation (pull_request) - 2.1x vs Serialization".
+    for index, line in enumerate(summary_lines):
+        prefix = "Forma " if index == 0 else ""
+        suffix = " (p50)" if index == len(summary_lines) - 1 else ""
         parts.append(
-            f'<text x="{x + 18}" y="{y + 45}" font-size="11" fill="{MUTED}">'
-            f"Forma "
-            + " · ".join(ratio_spans)
-            + " vs Foundation (p50)</text>"
+            f'<text x="{x + 18}" y="{y + 45 + index * 13}" font-size="11" fill="{MUTED}">'
+            f"{prefix}{line}{suffix}</text>"
         )
 
     # legend (line style per baseline is explained in the figure subtitle)
     legend_x = x + width - right
-    for label, color in (("Foundation", FOUNDATION_COLOR), ("Forma", FORMA_COLOR)):
+    for label in reversed(IMPL_ORDER):
         if not any(item[0] == label for item in series):
             continue
+        color = IMPL_COLORS[label]
         text_width = 8 + len(label) * 6.2
         legend_x -= text_width
         parts.append(
@@ -429,12 +460,9 @@ def section_svgs(target, entries):
                 reverse=True,
             )
             for baseline, impls in baselines:
-                for impl, color in (
-                    ("Forma", FORMA_COLOR),
-                    ("Foundation", FOUNDATION_COLOR),
-                ):
+                for impl in reversed(IMPL_ORDER):
                     if impl in impls:
-                        series.append((impl, baseline, color, impls[impl]))
+                        series.append((impl, baseline, IMPL_COLORS[impl], impls[impl]))
             panels.append(
                 render_panel(
                     px,
@@ -458,7 +486,7 @@ def section_svgs(target, entries):
             baseline_style_note(baselines)
             + f"{metric_name} - x: percentile p0-p100 - "
             + f"y: unit reported for each benchmark - {direction} is better - "
-            + "chip: Forma vs Foundation at p50"
+            + "chip: Forma vs Foundation/Serialization at p50"
         )
         outputs.append(
             (
