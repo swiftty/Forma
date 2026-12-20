@@ -4,7 +4,10 @@ import Benchmark
 import Foundation
 import Forma
 import FormaBenchmarkSupport
+import Serialization
+import SerializationJSON
 
+@CommonDeserializable
 private struct BenchmarkRecord: Forma::Decodable, Swift::Decodable {
     let id: Int
     let name: String
@@ -158,9 +161,23 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    Benchmark("Serialization intDictionary", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer().deserialize([String: Int].self, from: intDictionaryData.bytes)
+            blackHole(result)
+        }
+    }
+
     Benchmark("Foundation nestedRecords", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONDecoder().decode([BenchmarkRecord].self, from: recordArrayData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Serialization nestedRecords", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer().deserialize([BenchmarkRecord].self, from: recordArrayData.bytes)
             blackHole(result)
         }
     }
@@ -220,6 +237,14 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    Benchmark("Serialization nestedRecords escapedKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer()
+                .deserialize([BenchmarkRecord].self, from: recordArrayEscapedKeysData.bytes)
+            blackHole(result)
+        }
+    }
+
     Benchmark("Forma strings escaped", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Forma::JSONDecoder().decode([String].self, from: escapedStringsData)
@@ -230,6 +255,13 @@ let benchmarks: @Sendable () -> Void = {
     Benchmark("Foundation strings escaped", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONDecoder().decode([String].self, from: escapedStringsData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Serialization strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer().deserialize([String].self, from: escapedStringsData.bytes)
             blackHole(result)
         }
     }
@@ -248,6 +280,13 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    Benchmark("Serialization strings unicode", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer().deserialize([String].self, from: unicodeStringsData.bytes)
+            blackHole(result)
+        }
+    }
+
     Benchmark("Forma recordWithUnknownKeys", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Forma::JSONDecoder()
@@ -260,6 +299,14 @@ let benchmarks: @Sendable () -> Void = {
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONDecoder()
                 .decode(BenchmarkRecord.self, from: recordWithUnknownKeysData)
+            blackHole(result)
+        }
+    }
+
+    Benchmark("Serialization recordWithUnknownKeys", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = try! JSONDeserializer()
+                .deserialize(BenchmarkRecord.self, from: recordWithUnknownKeysData.bytes)
             blackHole(result)
         }
     }
@@ -326,6 +373,13 @@ let benchmarks: @Sendable () -> Void = {
         Benchmark("Foundation OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
                 let result = try! Foundation::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
+                blackHole(result)
+            }
+        }
+
+        Benchmark("Serialization OpenAPIDocument", configuration: openAPIConfig) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! JSONDeserializer().deserialize(OpenAPIDocument.self, from: fixture.bytes)
                 blackHole(result)
             }
         }

@@ -4,7 +4,10 @@ import Benchmark
 import Foundation
 import Forma
 import FormaBenchmarkSupport
+import Serialization
+import SerializationJSON
 
+@CommonSerializable
 private struct BenchmarkRecord: Forma::Encodable, Swift::Encodable {
     let id: Int
     let name: String
@@ -65,6 +68,15 @@ private let dates: [Date] = (0..<1_000).map { index in
     Date(timeIntervalSince1970: TimeInterval(index))
 }
 
+// The JSON and Common overloads of `JSONSerializer().serialize` both match
+// types like `[String: Int]`; constrain to `CommonSerializable` so the same
+// entry point is measured for every value.
+private func serializeCommon<T: CommonSerializable & ~Copyable>(
+    _ value: borrowing T
+) -> GrowableSerializationBytes {
+    try! JSONSerializer().serialize(value)
+}
+
 let benchmarks: @Sendable () -> Void = {
 
     // Keep the measurement windows as short as possible while still collecting
@@ -103,6 +115,13 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    Benchmark("Serialization recordArray", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = serializeCommon(recordArray)
+            blackHole(result.count)
+        }
+    }
+
     Benchmark("FormaEncoder intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Forma::JSONEncoder().encode(intDictionary)
@@ -117,6 +136,13 @@ let benchmarks: @Sendable () -> Void = {
         }
     }
 
+    Benchmark("Serialization intDictionary", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = serializeCommon(intDictionary)
+            blackHole(result.count)
+        }
+    }
+
     Benchmark("FormaEncoder strings escaped", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
             let result = try! Forma::JSONEncoder().encode(escapedStrings)
@@ -128,6 +154,13 @@ let benchmarks: @Sendable () -> Void = {
         for _ in benchmark.scaledIterations {
             let result = try! Foundation::JSONEncoder().encode(escapedStrings)
             blackHole(result)
+        }
+    }
+
+    Benchmark("Serialization strings escaped", configuration: config) { benchmark in
+        for _ in benchmark.scaledIterations {
+            let result = serializeCommon(escapedStrings)
+            blackHole(result.count)
         }
     }
 
@@ -250,6 +283,13 @@ let benchmarks: @Sendable () -> Void = {
             for _ in benchmark.scaledIterations {
                 let result = try! Foundation::JSONEncoder().encode(document)
                 blackHole(result)
+            }
+        }
+
+        Benchmark("Serialization OpenAPIDocument", configuration: openAPIConfig) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = serializeCommon(document)
+                blackHole(result.count)
             }
         }
     }
