@@ -6,6 +6,7 @@ workflows:
     '.github/workflows/benchmark.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
+        - 'swiftty/gha-comment-pull-request@v0.0.1'
     '.github/workflows/test.yml':
         - 'actions/cache@v6.1.0'
         - 'actions/checkout@v7.0.1'
@@ -20,3 +21,8 @@ dependencies:
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'swiftty/gha-comment-pull-request@v0.0.1':
+        ref: 'v0.0.1'
+        commit: 'sha1-cde9ba5f850523e0c3ed79f4aa43a39f96ee8c70'
+        owner_id: 62803132
+        repo_id: 1505631775
