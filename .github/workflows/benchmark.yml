@@ -123,11 +123,10 @@ jobs:
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: $/.github/actions/actions-comment-pull-request
-        env:
-          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+        uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
           comment-key: performance-report
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
@@ -263,11 +262,10 @@ jobs:
         run: |
           echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
-        uses: $/.github/actions/actions-comment-pull-request
-        env:
-          GH_TOKEN: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+        uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
           comment-key: performance-report-encode
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.plots.outputs.attach }}
           message: |
             <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
