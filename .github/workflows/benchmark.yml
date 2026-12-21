@@ -35,7 +35,6 @@ jobs:
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
             benchmark baseline update main --target FormaDecoderBenchmark --no-progress --quiet
       - name: Compare benchmarks
-        id: compare
         run: |
           git checkout -
 
@@ -44,15 +43,9 @@ jobs:
             --no-progress \
             --quiet > benchmark-compare.md
 
+          echo "## Decoder Performance comparison" >> "$GITHUB_STEP_SUMMARY"
           cat benchmark-compare.md >> "$GITHUB_STEP_SUMMARY"
-
-          {
-            echo "report<<EOF"
-            cat benchmark-compare.md
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
       - name: Check regression
-        id: check
         shell: bash
         run: |
           set +e
@@ -61,12 +54,6 @@ jobs:
             --format markdown > benchmark-check.md
 
           cat benchmark-check.md >> "$GITHUB_STEP_SUMMARY"
-
-          {
-            echo "report<<EOF"
-            cat benchmark-check.md
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
 
           exit 0
       - name: Export percentile data
@@ -117,11 +104,6 @@ jobs:
             echo "$table"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
-      - name: Prepare comment
-        id: comment
-        shell: bash
-        run: |
-          echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
         uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
@@ -129,15 +111,9 @@ jobs:
           github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.plots.outputs.attach }}
           message: |
-            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
-
-            ${{ steps.plots.outputs.table }}
-
             ## Decoder Performance comparison
 
-            ${{ steps.check.outputs.report }}
-
-            ${{ steps.compare.outputs.report }}
+            ${{ steps.plots.outputs.table }}
 
             [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
@@ -168,7 +144,6 @@ jobs:
             echo "FormaEncoderBenchmark does not exist on main yet; skipping."
           fi
       - name: Compare benchmarks
-        id: compare
         run: |
           git checkout -
 
@@ -178,15 +153,9 @@ jobs:
             --quiet > benchmark-compare-encode.md \
             || echo "No encoder baseline on main yet; it will be compared after this PR is merged." > benchmark-compare-encode.md
 
+          echo "## Encoder performance comparison" >> "$GITHUB_STEP_SUMMARY"
           cat benchmark-compare-encode.md >> "$GITHUB_STEP_SUMMARY"
-
-          {
-            echo "report<<EOF"
-            cat benchmark-compare-encode.md
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
       - name: Check regression
-        id: check
         shell: bash
         run: |
           set +e
@@ -195,12 +164,6 @@ jobs:
             --format markdown > benchmark-check-encode.md
 
           cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
-
-          {
-            echo "report<<EOF"
-            cat benchmark-check-encode.md
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
 
           exit 0
       - name: Export percentile data
@@ -256,11 +219,6 @@ jobs:
             echo "$table"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
-      - name: Prepare comment
-        id: comment
-        shell: bash
-        run: |
-          echo "updated_at=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> "$GITHUB_OUTPUT"
       - name: Comment on PR
         uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
@@ -268,14 +226,8 @@ jobs:
           github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.plots.outputs.attach }}
           message: |
-            <!-- Updated: <relative-time datetime="${{ steps.comment.outputs.updated_at }}"></relative-time> -->
-
-            ${{ steps.plots.outputs.table }}
-
             ## Encoder performance comparison
 
-            ${{ steps.check.outputs.report }}
-
-            ${{ steps.compare.outputs.report }}
+            ${{ steps.plots.outputs.table }}
 
             [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
