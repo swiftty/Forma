@@ -69,8 +69,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/swiftlang/swift-serialization",
       "state" : {
-        "revision" : "24c4759cfd0a6023dfcb2406efb7bebc0563d626",
-        "version" : "0.1.1"
+        "revision" : "6d54dcac9c8be60a9a8414ac4aec1015a16980d5",
+        "version" : "0.1.2"
       }
     },
     {
