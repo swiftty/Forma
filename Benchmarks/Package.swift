@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(name: "Forma", path: ".."),
-        .package(url: "https://github.com/ordo-one/benchmark", from: "1.44.0"),
+        .package(url: "https://github.com/ordo-one/benchmark", from: "1.45.0"),
         .package(url: "https://github.com/swiftlang/swift-serialization", from: "0.1.1"),
         .package(url: "https://github.com/swiftty/swift-format-plugin", from: "1.0.0"),
     ],
