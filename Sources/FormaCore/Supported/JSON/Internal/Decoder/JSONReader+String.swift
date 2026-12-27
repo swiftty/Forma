@@ -322,9 +322,38 @@
             let quoteByte = UInt8(truncatingIfNeeded: quote.value)
 
             var count = 0
-            // Escapes may look ahead (surrogate pairs), so bound them by the source end.
-            let end = Cursor(value: source.bytes.count)
+            // Fast path: scan ASCII bytes directly without scalar decoding
+            while let byte = source[cursor], byte.isASCIIRange {
+                if byte == quoteByte {
+                    cursor.increment()
+                    guard source.isTokenBoundary(at: cursor) else { return nil }
+                    // Found closing quote with only ASCII content
+                    return count
+                }
+                if byte == ._backSlash {
+                    // Contains escape, fall through to general parser
+                    break
+                }
+                if byte == ._newline || byte == ._return {
+                    return nil  // Invalid in JSON
+                }
+                if count < buffer.count {
+                    buffer[count] = byte
+                    count += 1
+                }
+                cursor.increment()
+            }
+
+            // General path: reset and use original logic
+            cursor = start
+            guard let quote = source[scalar: cursor], quote == ._doubleQuote || quote == ._singleQuote else {
+                return nil
+            }
+            cursor.increment(by: quote.utf8.count)
+
             var isComplete = false
+            let end = Cursor(value: source.bytes.count)
+            var localCount = 0
 
             while let byte = source[cursor] {
                 if _fastPath(byte.isASCIIRange) {
@@ -349,45 +378,45 @@
                             break
                         }
                         if _fastPath(value < 0x80) {
-                            guard count < buffer.count else {
+                            guard localCount < buffer.count else {
                                 cursor = start
                                 return nil
                             }
-                            buffer[count] = UInt8(value)
-                            count += 1
+                            buffer[localCount] = UInt8(value)
+                            localCount += 1
                         } else {
                             let decoded = Unicode.Scalar(value) ?? Unicode.Scalar(0xFFFD)!
-                            guard count + decoded.utf8.count <= buffer.count else {
+                            guard localCount + decoded.utf8.count <= buffer.count else {
                                 cursor = start
                                 return nil
                             }
                             for byte in decoded.utf8 {
-                                buffer[count] = byte
-                                count += 1
+                                buffer[localCount] = byte
+                                localCount += 1
                             }
                         }
                         continue
                     }
 
-                    guard count < buffer.count else {
+                    guard localCount < buffer.count else {
                         cursor = start
                         return nil
                     }
-                    buffer[count] = byte
-                    count += 1
+                    buffer[localCount] = byte
+                    localCount += 1
                     cursor.increment()
                     continue
                 }
 
                 // Multi-byte UTF-8: copy the scalar's bytes.
                 guard let scalar = source[scalar: cursor] else { break }
-                guard count + scalar.utf8.count <= buffer.count else {
+                guard localCount + scalar.utf8.count <= buffer.count else {
                     cursor = start
                     return nil
                 }
                 for byte in scalar.utf8 {
-                    buffer[count] = byte
-                    count += 1
+                    buffer[localCount] = byte
+                    localCount += 1
                 }
                 cursor.increment(by: scalar.utf8.count)
             }
@@ -396,7 +425,7 @@
                 cursor = start
                 return nil
             }
-            return count
+            return localCount
         }
 
         /// Parses a string token and returns its unescaped value.
@@ -427,14 +456,53 @@
             let quoteByte = UInt8(truncatingIfNeeded: quote.value)
             cursor.increment(by: quote.utf8.count)
             let contentStart = cursor
-            cursor = source.scanStringContent(from: cursor, quote: quoteByte, stoppingAtLineBreaks: true)
+
+            // Fast path: scan ASCII bytes directly, avoiding scalar decoding overhead.
+            // This is the common case for JSON string values (short identifiers, simple strings).
+            var escFound = false
+            while let byte = source[cursor], byte.isASCIIRange {
+                if byte == quoteByte {
+                    // Found closing quote with only ASCII content
+                    let contentEnd = cursor
+                    cursor.increment()
+                    guard source.isTokenBoundary(at: cursor) else {
+                        cursor = start
+                        return nil
+                    }
+                    return String(
+                        decoding: UnsafeRawBufferPointer(rebasing: source.bytes[contentStart.value..<contentEnd.value]),
+                        as: UTF8.self,
+                    )
+                }
+                if byte == ._backSlash {
+                    escFound = true
+                    break
+                }
+                if byte == ._newline || byte == ._return {
+                    cursor = start
+                    return nil
+                }
+                cursor.increment()
+            }
+
+            if escFound {
+                // Contains escape, fall back to general parser
+                cursor = start
+                return nil
+            }
+
+            // General path: contains non-ASCII or other edge cases
+            cursor = start
+            cursor.increment(by: quote.utf8.count)
+
+            // Use the existing scanStringContent for non-ASCII content
+            let contentEnd = source.scanStringContent(from: cursor, quote: quoteByte, stoppingAtLineBreaks: true)
 
             guard source[cursor] == quoteByte else {
                 cursor = start
                 return nil
             }
 
-            let contentEnd = cursor
             cursor.increment()
             guard source.isTokenBoundary(at: cursor) else {
                 throw .brokenJSON(at: source.location(at: cursor))

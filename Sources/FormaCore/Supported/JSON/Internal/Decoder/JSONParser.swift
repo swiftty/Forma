@@ -296,6 +296,8 @@
         @_lifetime(self: copy self)
         @_specialize(where Value == Int)
         @_specialize(where Value == String)
+        @_specialize(where Value == Double)
+        @_specialize(where Value == Bool)
         mutating func decodeStringKeyedDictionary<Value: Decodable>(
             _ valueType: Value.Type,
             with context: inout Value.DecodingContext,

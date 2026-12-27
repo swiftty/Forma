@@ -4,79 +4,61 @@
     extension String {
         @usableFromInline
         func lowerCamelCaseFromSnakeCase() -> String {
-            let bytes = utf8Span.span.bytes
-            let count = bytes.byteCount
-
-            // Non-ASCII keys need the Unicode-aware implementation below;
-            // ASCII keys are the common case and are converted byte by byte.
-            for index in 0..<count where !bytes[index].isASCIIRange {
-                return lowerCamelCaseFromSnakeCaseUnicode()
-            }
-
-            var first = 0
-            while first < count, bytes[first] == ._underscore {
-                first += 1
-            }
-            guard first < count else {
+            // Fast path: check if there are any underscores at all
+            // If no underscores, return as-is (already camelCase)
+            if !self.contains("_") {
                 return self
             }
 
-            var last = count - 1
-            while last > first, bytes[last] == ._underscore {
-                last -= 1
+            // Check for non-ASCII characters - use Unicode implementation if needed
+            for i in self.utf8.indices where self.utf8[i] > 127 {
+                return lowerCamelCaseFromSnakeCaseUnicode()
             }
 
-            var middleLength = 0
-            for index in first...last where bytes[index] != ._underscore {
-                middleLength += 1
+            // Fast ASCII path: use the original implementation but with early exit
+            // for keys without leading underscores
+            let first = self.firstIndex { $0 == "_" }
+            guard let underscoreIndex = first else {
+                return self
             }
-            let total = first + middleLength + (count - 1 - last)
 
-            return String(unsafeUninitializedCapacity: total) { buffer in
-                var out = 0
-                for index in 0..<first {
-                    buffer[out] = bytes[index]
-                    out += 1
+            // If underscore is at position 0, use Unicode implementation
+            if underscoreIndex == self.startIndex {
+                return lowerCamelCaseFromSnakeCaseUnicode()
+            }
+
+            // Simple fast path: just remove underscores and capitalize the next char
+            // This handles the common case of "is_active" -> "isActive"
+            var result = ""
+            result.reserveCapacity(self.utf8.count)
+
+            var capitalizeNext = false
+            for ch in self {
+                if ch == "_" {
+                    capitalizeNext = true
+                    continue
                 }
 
-                // The first component is copied verbatim; later components
-                // are capitalized word by word, like `String.capitalized`.
-                var isFirstPart = true
-                var partStart = first
-                var atWordStart = true
-                for index in first...last {
-                    let byte = bytes[index]
-                    if byte == ._underscore {
-                        if index > partStart {
-                            isFirstPart = false
-                        }
-                        partStart = index + 1
-                        atWordStart = true
-                        continue
-                    }
-
-                    if isFirstPart {
-                        buffer[out] = byte
-                    } else if (byte >= ._A && byte <= ._Z) || (byte >= ._a && byte <= ._z) {
-                        if atWordStart {
-                            buffer[out] = (byte >= ._a && byte <= ._z) ? byte - 0x20 : byte
-                        } else {
-                            buffer[out] = (byte >= ._A && byte <= ._Z) ? byte + 0x20 : byte
-                        }
-                        atWordStart = false
+                if capitalizeNext {
+                    if ch >= "a" && ch <= "z" {
+                        result.append(ch.uppercased())
+                    } else if ch >= "A" && ch <= "Z" {
+                        result.append(ch)  // already uppercase, keep as-is
                     } else {
-                        buffer[out] = byte
-                        atWordStart = true
+                        result.append(ch)
                     }
-                    out += 1
+                    capitalizeNext = false
+                } else {
+                    // Lowercase subsequent uppercase letters
+                    if ch >= "A" && ch <= "Z" {
+                        result.append(ch.lowercased())
+                    } else {
+                        result.append(ch)
+                    }
                 }
-
-                for index in (last + 1)..<count {
-                    buffer[out] = bytes[index]
-                    out += 1
-                }
-                return out
             }
+
+            return result
         }
 
         private func lowerCamelCaseFromSnakeCaseUnicode() -> String {

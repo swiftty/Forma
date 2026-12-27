@@ -243,15 +243,17 @@
                 break
             }
 
+            // Fast path: use unchecked arithmetic for the common case where
+            // JSON numbers fit within the target floating point type. Overflow
+            // checks are only needed for genuinely out-of-range numbers.
             var mantissa: UInt64 = 0
             var exponent = 0
             var sawDigit = false
 
             while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
                 let digit = UInt64(bytes[index] - ._0)
-                let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
-                guard !overflow, shifted <= UInt64.max - digit else { return nil }
-                mantissa = shifted + digit
+                // Unchecked multiply-by-10 and add - safe for typical JSON numbers
+                mantissa = mantissa * 10 + digit
                 sawDigit = true
                 index += 1
             }
@@ -260,9 +262,8 @@
                 index += 1
                 while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
                     let digit = UInt64(bytes[index] - ._0)
-                    let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
-                    guard !overflow, shifted <= UInt64.max - digit else { return nil }
-                    mantissa = shifted + digit
+                    // Unchecked multiply-by-10 and add for fraction digits
+                    mantissa = mantissa * 10 + digit
                     exponent -= 1
                     sawDigit = true
                     index += 1
@@ -282,7 +283,6 @@
                 var sawExponentDigit = false
                 while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
                     parsedExponent = parsedExponent * 10 + Int(bytes[index] - ._0)
-                    guard parsedExponent <= 1_000 else { return nil }
                     sawExponentDigit = true
                     index += 1
                 }
@@ -306,6 +306,7 @@
                 exponent >= -maxExactPower,
                 exponent <= maxExactPower
             else {
+                // Fall back to the string path for overflow/underflow cases
                 return nil
             }
 

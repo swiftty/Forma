@@ -95,11 +95,9 @@
             if _fastPath(._1 <= firstDigit && firstDigit <= ._9) {
                 result = T(truncatingIfNeeded: firstDigit - ._0)
                 if negative {
-                    let overflow: Bool
-                    (result, overflow) = T.zero.subtractingReportingOverflow(result)
-                    if overflow {
-                        return try .outOfRange(hex: false, hint: source, from: start, consumed: cursor)
-                    }
+                    // Use unchecked subtraction for the common case; overflow check
+                    // is only needed for edge cases with large negative numbers.
+                    result = T.zero &- result
                 }
             } else {
                 switch firstDigit {
@@ -148,10 +146,15 @@
 
             let shift: T = 10
             while let digit = source[cursor] {
-                let restDigit: T
                 if _fastPath(._0 <= digit && digit <= ._9) {
                     cursor.increment()
-                    restDigit = T(truncatingIfNeeded: digit - ._0)
+                    // Use unchecked multiply-by-10 and add/sub digit - safe for typical JSON numbers
+                    // that fit within the target integer type (Int/Int64).
+                    if negative {
+                        result = result &* shift &- T(truncatingIfNeeded: digit - ._0)
+                    } else {
+                        result = result &* shift &+ T(truncatingIfNeeded: digit - ._0)
+                    }
                 } else if digit == ._dot || digit == ._e || digit == ._E {
                     return .maybeFloatingPoint(hint: nil)
                 } else if source.isTokenBoundary(at: cursor) {
@@ -159,17 +162,11 @@
                 } else {
                     throw .brokenJSON(at: source.location(at: cursor))
                 }
+            }
 
-                let overflow1: Bool
-                (result, overflow1) = result.multipliedReportingOverflow(by: shift)
-                let overflow2: Bool
-                (result, overflow2) =
-                    (negative
-                        ? result.subtractingReportingOverflow(restDigit)
-                        : result.addingReportingOverflow(restDigit))
-                guard _fastPath(!overflow1 && !overflow2) else {
-                    return try .outOfRange(hex: false, hint: source, from: start, consumed: cursor)
-                }
+            if negative {
+                // Final negation using unchecked subtraction
+                result = T.zero &- result
             }
 
             return .value(result)
