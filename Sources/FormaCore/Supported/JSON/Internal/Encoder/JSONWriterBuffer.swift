@@ -211,9 +211,34 @@
             storeByte(._colon)
         }
 
+        /// Fast path: check if utf8 contains any bytes that need JSON escaping.
+        /// Returns true if the string is "safe" (no escaping needed).
+        @inlinable
+        func _utf8NeedsEscaping(_ utf8: UnsafeBufferPointer<UInt8>) -> Bool {
+            // Quick check: if all bytes are >= 0x20 and not double quote or backslash, no escaping needed
+            let source = utf8.baseAddress!
+            for index in 0..<utf8.count {
+                let byte = source[index]
+                if byte < 0x20 || byte == ._doubleQuote || byte == ._backSlash {
+                    return true
+                }
+            }
+            return false
+        }
+
         /// Appends `utf8` with quotes, slashes and control characters escaped.
         @inlinable
         mutating func appendJSONStringContent(_ utf8: UnsafeBufferPointer<UInt8>) {
+            // Fast path: if no bytes need escaping, just copy bytes directly (no per-byte check)
+            if !_utf8NeedsEscaping(utf8) {
+                ensureCapacity(for: count + utf8.count + 2)
+                storeByte(._doubleQuote)
+                appendBytes(utf8.baseAddress!, byteCount: utf8.count)
+                ensureCapacity(for: count + 1)
+                storeByte(._doubleQuote)
+                return
+            }
+
             guard utf8.count > 0 else { return }
             let source = utf8.baseAddress!
 

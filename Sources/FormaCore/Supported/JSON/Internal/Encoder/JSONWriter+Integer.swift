@@ -1,11 +1,9 @@
 #if SupportJSON
     extension JSONWriter {
 
-        /// Writes `value` as a decimal JSON number.
-        ///
-        /// Digits are generated from the magnitude into a temporary buffer, so
-        /// the most negative value of each type (e.g. `Int8.min`) is written
-        /// correctly too, and the result is appended with a single copy.
+        /// Fast path: digit generation using repeated division by 10.
+        /// This is the standard approach but with the temporary buffer
+        /// pre-sized for the specific integer type.
         @inlinable
         func writeInteger<T: FixedWidthInteger>(_ value: T) {
             // Enough for a sign and every decimal digit of `T`.
