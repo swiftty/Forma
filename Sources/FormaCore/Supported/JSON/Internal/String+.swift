@@ -1,6 +1,68 @@
 #if SupportJSON
     import Foundation
 
+    /// Converts an ASCII snake_case key in `buffer` to lowerCamelCase in place.
+    ///
+    /// Returns `nil` for non-ASCII keys so the caller can fall back to the
+    /// Unicode-aware `String` implementation.
+    @inlinable
+    @inline(always)
+    func lowerCamelCaseBytes(in buffer: UnsafeMutableRawBufferPointer, count: Int) -> Int? {
+        let base = buffer.baseAddress!.assumingMemoryBound(to: UInt8.self)
+        for index in 0..<count where base[index] >= 0x80 {
+            return nil
+        }
+
+        var first = 0
+        while first < count, base[first] == ._underscore {
+            first += 1
+        }
+        guard first < count else { return count }
+
+        var last = count - 1
+        while last > first, base[last] == ._underscore {
+            last -= 1
+        }
+
+        var out = first
+        var isFirstPart = true
+        var partStart = first
+        var atWordStart = true
+        for index in first...last {
+            let byte = base[index]
+            if byte == ._underscore {
+                if index > partStart {
+                    isFirstPart = false
+                }
+                partStart = index + 1
+                atWordStart = true
+                continue
+            }
+
+            var output = byte
+            if isFirstPart {
+                // The first component is copied verbatim.
+            } else if (._A <= byte && byte <= ._Z) || (._a <= byte && byte <= ._z) {
+                if atWordStart {
+                    output = byte >= ._a ? byte - 0x20 : byte
+                } else {
+                    output = (byte >= ._A && byte <= ._Z) ? byte + 0x20 : byte
+                }
+                atWordStart = false
+            } else {
+                atWordStart = true
+            }
+            base[out] = output
+            out += 1
+        }
+
+        for index in (last + 1)..<count {
+            base[out] = base[index]
+            out += 1
+        }
+        return out
+    }
+
     extension String {
         @usableFromInline
         func lowerCamelCaseFromSnakeCase() -> String {

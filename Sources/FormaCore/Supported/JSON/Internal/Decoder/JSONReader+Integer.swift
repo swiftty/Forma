@@ -49,6 +49,73 @@
             }
         }
 
+        /// Parses a plain decimal `Int` token without diagnostics.
+        ///
+        /// Returns `nil` (leaving the cursor unchanged) for any other numeric
+        /// form so the general decoder can handle it.
+        @inlinable
+        @inline(always)
+        mutating func parseFastIntValue() -> Int? {
+            guard let first = source[cursor] else { return nil }
+            var negative = false
+            var offset = 0
+            if first == ._minus {
+                negative = true
+                offset = 1
+            } else if first == ._plus {
+                offset = 1
+            }
+
+            guard
+                let firstDigit = source[cursor.incremented(by: offset)],
+                ._0 <= firstDigit, firstDigit <= ._9
+            else { return nil }
+
+            var value = Int(firstDigit - ._0)
+            var pos = cursor.incremented(by: offset + 1)
+            while let byte = source[pos] {
+                guard ._0 <= byte && byte <= ._9 else { break }
+                let digit = Int(byte - ._0)
+                let (shifted, overflow1) = value.multipliedReportingOverflow(by: 10)
+                if overflow1 { return nil }
+                let (sum, overflow2) =
+                    negative
+                    ? shifted.subtractingReportingOverflow(digit)
+                    : shifted.addingReportingOverflow(digit)
+                if overflow2 { return nil }
+                value = sum
+                pos.increment()
+            }
+
+            guard source.isTokenBoundary(at: pos) else { return nil }
+            cursor = pos
+            return value
+        }
+
+        /// Parses a plain hexadecimal `Int` token (JSON5 `0x...`) without diagnostics.
+        @inlinable
+        @inline(always)
+        mutating func parseFastHexIntValue() -> Int? {
+            guard source[cursor] == ._0 else { return nil }
+            let markerCursor = cursor.incremented()
+            guard source[markerCursor] == ._x || source[markerCursor] == ._X else { return nil }
+            var pos = markerCursor.incremented()
+            guard let firstDigit = source[pos]?._hexDigitValue else { return nil }
+            var value = Int(firstDigit)
+            pos.increment()
+            while let digit = source[pos]?._hexDigitValue {
+                let (shifted, overflow1) = value.multipliedReportingOverflow(by: 16)
+                if overflow1 { return nil }
+                let (sum, overflow2) = shifted.addingReportingOverflow(Int(digit))
+                if overflow2 { return nil }
+                value = sum
+                pos.increment()
+            }
+            guard source.isTokenBoundary(at: pos) else { return nil }
+            cursor = pos
+            return value
+        }
+
         mutating func parseInteger<T: FixedWidthInteger>(as type: T.Type) throws(JSONError) -> IntegerResult<T> {
             let start = cursor
             let result: IntegerResult<T>

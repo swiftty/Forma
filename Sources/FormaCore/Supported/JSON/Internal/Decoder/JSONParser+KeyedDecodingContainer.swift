@@ -60,12 +60,23 @@
             repeat isVoidProperty = _isVoidType((each T).self)
             let isWildcard = propertyCount == 1 && isVoidProperty
 
+            // Integer coding keys are matched by the general path.
+            var hasIntKeys = false
+            repeat hasIntKeys = hasIntKeys || (each props).key.intValue != nil
+
             let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
             let usesDefaultKeys: Bool
-            if case .useDefaultKeys = keyDecodingStrategy {
+            let usesSnakeCase: Bool
+            switch keyDecodingStrategy {
+            case .useDefaultKeys:
                 usesDefaultKeys = true
-            } else {
+                usesSnakeCase = false
+            case .convertFromSnakeCase:
                 usesDefaultKeys = false
+                usesSnakeCase = true
+            case .custom:
+                usesDefaultKeys = false
+                usesSnakeCase = false
             }
 
             // Each property owns a byte slot in a single stack buffer. The
@@ -82,6 +93,7 @@
             // matched against the property keys without materializing a
             // `String`. Keys that do not fit fall back to the string path.
             let rawKeyCapacity = 128
+            var separatorConsumed = false
 
             return try withUnsafeTemporaryAllocation(
                 byteCount: slotSize + propertyCount + rawKeyCapacity,
@@ -120,54 +132,71 @@
                 {
                     defer { isInitial = false }
 
-                    // Fast path: under the default strategy the key bytes can be
-                    // compared against the property keys without materializing a
-                    // `String`. The key is scanned and decoded into a stack
-                    // buffer in a single pass. Matching and decoding happen in a
-                    // single pack expansion.
-                    var separatorConsumed = false
-                    if _fastPath(usesDefaultKeys), !isWildcard {
+                    // Fast path: under the default or snake-case strategy the key
+                    // bytes are compared against the property keys without
+                    // materializing a `String` or `AnyCodingKey`. Unknown keys are
+                    // skipped directly without materializing anything.
+                    separatorConsumed = false
+                    if _fastPath((usesDefaultKeys || usesSnakeCase) && !isWildcard && !hasIntKeys) {
                         let keyStart = reader.cursor
                         if let count = reader.parseKeyBytes(into: rawKeyBuffer) {
-                            let keyBytes = UnsafeRawBufferPointer(rebasing: rawKeyBuffer[0..<count])
+                            let finalCount =
+                                usesSnakeCase
+                                ? lowerCamelCaseBytes(in: rawKeyBuffer, count: count)
+                                : count
+                            if let finalCount {
+                                let keyBytes = UnsafeRawBufferPointer(rebasing: rawKeyBuffer[0..<finalCount])
 
-                            try reader.expectDictionaryKeySeparator()
-                                >> .dataCorrupted(codingPath: session.codingPath)
-                            separatorConsumed = true
+                                try reader.expectDictionaryKeySeparator()
+                                    >> .dataCorrupted(codingPath: session.codingPath)
+                                separatorConsumed = true
 
-                            session.reader.pointee = reader
-                            var position: Int?
-                            var propertyIndex = 0
-                            var wildcardConsumed = false
-                            var slotOffset = 0
-                            repeat try _matchAndStore(
-                                (each props).key,
-                                (each props).value,
-                                keyBytes: keyBytes,
-                                isWildcard: isWildcard,
-                                wildcardComponent: nil,
-                                wildcardConsumed: &wildcardConsumed,
-                                position: &position,
-                                counter: &propertyIndex,
-                                session: session,
-                                erasedDecoder: &erasedDecoder,
-                                context: &context,
-                                storage: storage,
-                                offset: &slotOffset,
-                                initialized: initialized,
-                            )
-                            reader = session.reader.pointee
+                                session.reader.pointee = reader
+                                var position: Int?
+                                var propertyIndex = 0
+                                var wildcardConsumed = false
+                                var slotOffset = 0
+                                repeat try _matchAndStore(
+                                    (each props).key,
+                                    (each props).value,
+                                    keyBytes: keyBytes,
+                                    source: reader.source,
+                                    isWildcard: isWildcard,
+                                    wildcardComponent: nil,
+                                    wildcardConsumed: &wildcardConsumed,
+                                    position: &position,
+                                    counter: &propertyIndex,
+                                    session: session,
+                                    erasedDecoder: &erasedDecoder,
+                                    context: &context,
+                                    storage: storage,
+                                    offset: &slotOffset,
+                                    initialized: initialized,
+                                    lazyCodingPath: true,
+                                )
+                                reader = session.reader.pointee
 
-                            if position != nil {
+                                if position != nil {
+                                    continue
+                                }
+
+                                // No property matched: skip the value without
+                                // building a key string for the coding path.
+                                try reader.skipValue()
+                                    >> .dataCorrupted(
+                                        codingPath: session.codingPath.appending(
+                                            .stringKey(String(decoding: keyBytes, as: UTF8.self)),
+                                        ),
+                                    )
                                 continue
                             }
-
-                            // No property matched. Rewind so the general path
-                            // below can convert the key and handle unknown keys.
-                            reader.cursor = keyStart
-                            session.reader.pointee = reader
-                            separatorConsumed = false
                         }
+
+                        // Non-ASCII snake-case keys or keys that cannot be
+                        // decoded into the stack buffer use the general path.
+                        reader.cursor = keyStart
+                        session.reader.pointee = reader
+                        separatorConsumed = false
                     }
 
                     let keyToken =
@@ -224,6 +253,7 @@
                         storage: storage,
                         offset: &slotOffset,
                         initialized: initialized,
+                        lazyCodingPath: false,
                     )
                     reader = session.reader.pointee
 
@@ -500,6 +530,7 @@
         _ key: Key,
         _ decoder: ContainerValueDecoder<Value, Context>,
         keyBytes: UnsafeRawBufferPointer,
+        source: Source,
         isWildcard: Bool,
         wildcardComponent: CodingPath.Component?,
         wildcardConsumed: inout Bool,
@@ -511,6 +542,7 @@
         storage: UnsafeMutableRawBufferPointer,
         offset: inout Int,
         initialized: UnsafeMutableBufferPointer<Bool>,
+        lazyCodingPath: Bool,
     ) throws(DecodingError) {
         let alignment = MemoryLayout<Value>.alignment
         offset = (offset + alignment - 1) / alignment * alignment
@@ -519,7 +551,7 @@
             position == nil,
             isWildcard
                 || (key.intValue == nil
-                    && session.reader.pointee.source.bytesEqual(keyBytes, key.stringValue.utf8))
+                    && source.bytesEqual(keyBytes, key.stringValue))
         else {
             offset += MemoryLayout<Value>.stride
             counter += 1
@@ -527,10 +559,21 @@
         }
 
         position = counter
-        session.push(isWildcard ? wildcardComponent! : .init(key: key))
-        defer { session.pop() }
+        let component = isWildcard ? wildcardComponent! : CodingPath.Component(key: key)
+        let pushPath = isWildcard || !lazyCodingPath
+        if pushPath {
+            session.push(component)
+        }
+        defer {
+            if pushPath { session.pop() }
+        }
         let before = session.cursor
-        let value = try decoder(&erasedDecoder, with: &context)
+        let value: Value
+        do {
+            value = try decoder(&erasedDecoder, with: &context)
+        } catch {
+            throw pushPath ? error : error.prepending(component)
+        }
         let slot = storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Value.self)
         if initialized[counter] {
             slot.deinitialize(count: 1)
@@ -562,6 +605,7 @@
         storage: UnsafeMutableRawBufferPointer,
         offset: inout Int,
         initialized: UnsafeMutableBufferPointer<Bool>,
+        lazyCodingPath: Bool,
     ) throws(DecodingError) {
         let alignment = MemoryLayout<Value>.alignment
         offset = (offset + alignment - 1) / alignment * alignment
@@ -578,10 +622,21 @@
         }
 
         position = counter
-        session.push(isWildcard ? wildcardComponent! : .init(key: propertyKey))
-        defer { session.pop() }
+        let component = isWildcard ? wildcardComponent! : CodingPath.Component(key: propertyKey)
+        let pushPath = isWildcard || !lazyCodingPath
+        if pushPath {
+            session.push(component)
+        }
+        defer {
+            if pushPath { session.pop() }
+        }
         let before = session.cursor
-        let value = try decoder(&erasedDecoder, with: &context)
+        let value: Value
+        do {
+            value = try decoder(&erasedDecoder, with: &context)
+        } catch {
+            throw pushPath ? error : error.prepending(component)
+        }
         let slot = storage.baseAddress!.advanced(by: offset).assumingMemoryBound(to: Value.self)
         if initialized[counter] {
             slot.deinitialize(count: 1)

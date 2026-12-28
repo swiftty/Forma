@@ -168,6 +168,7 @@
                         from: cursor,
                         quote: quoteByte,
                         stoppingAtLineBreaks: true,
+                        stoppingAtNonASCII: !source.isKnownUTF8,
                     )
                 }
 
@@ -315,105 +316,292 @@
         @usableFromInline
         mutating func parseKeyBytes(into buffer: UnsafeMutableRawBufferPointer) -> Int? {
             let start = cursor
-            guard let quote = source[scalar: cursor], quote == ._doubleQuote || quote == ._singleQuote else {
-                return nil
-            }
-            cursor.increment(by: quote.utf8.count)
-            let quoteByte = UInt8(truncatingIfNeeded: quote.value)
+            guard let quote = source[cursor] else { return nil }
+            let bytes = source.bytes
+            let knownUTF8 = source.isKnownUTF8
 
-            var count = 0
-            // Escapes may look ahead (surrogate pairs), so bound them by the source end.
-            let end = Cursor(value: source.bytes.count)
-            var isComplete = false
-
-            while let byte = source[cursor] {
-                if _fastPath(byte.isASCIIRange) {
-                    if byte == quoteByte {
-                        cursor.increment()
-                        isComplete = source.isTokenBoundary(at: cursor)
-                        break
-                    }
-
-                    // Unescaped line breaks are invalid; the general parser reports them.
-                    if byte == ._newline || byte == ._return {
-                        break
-                    }
-
-                    if byte == ._backSlash {
-                        cursor.increment()
-                        guard
-                            let escaped = source[scalar: cursor],
-                            (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
-                            let value = try? source._decodedEscapeScalar(escaped, from: &cursor, in: cursor..<end)
-                        else {
-                            break
-                        }
-                        if _fastPath(value < 0x80) {
-                            guard count < buffer.count else {
-                                cursor = start
-                                return nil
-                            }
-                            buffer[count] = UInt8(value)
-                            count += 1
-                        } else {
-                            let decoded = Unicode.Scalar(value) ?? Unicode.Scalar(0xFFFD)!
-                            guard count + decoded.utf8.count <= buffer.count else {
-                                cursor = start
-                                return nil
-                            }
-                            for byte in decoded.utf8 {
-                                buffer[count] = byte
-                                count += 1
-                            }
-                        }
-                        continue
-                    }
-
-                    guard count < buffer.count else {
+            if quote != ._doubleQuote && quote != ._singleQuote {
+                // JSON5 unquoted identifier: decode ASCII bytes directly.
+                guard quote.isASCIIIdentifierStart else { return nil }
+                let base = bytes.bindMemory(to: UInt8.self).baseAddress!
+                let capacity = buffer.count
+                let outBase = buffer.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                var index = start.value
+                var count = 0
+                while index < bytes.count {
+                    let byte = base[index]
+                    guard byte.isASCIIIdentifierPart else { break }
+                    guard count < capacity else {
                         cursor = start
                         return nil
                     }
-                    buffer[count] = byte
+                    outBase[count] = byte
                     count += 1
-                    cursor.increment()
-                    continue
+                    index += 1
                 }
-
-                // Multi-byte UTF-8: copy the scalar's bytes.
-                guard let scalar = source[scalar: cursor] else { break }
-                guard count + scalar.utf8.count <= buffer.count else {
+                cursor = Cursor(value: index)
+                guard source.isTokenBoundary(at: cursor) else {
                     cursor = start
                     return nil
                 }
-                for byte in scalar.utf8 {
-                    buffer[count] = byte
-                    count += 1
-                }
-                cursor.increment(by: scalar.utf8.count)
+                return count
             }
 
-            guard isComplete else {
+            let quoteByte = quote
+            let base = bytes.bindMemory(to: UInt8.self).baseAddress!
+            let byteCount = bytes.count
+            let outBase = buffer.baseAddress!.assumingMemoryBound(to: UInt8.self)
+            let capacity = buffer.count
+            let end = Cursor(value: byteCount)
+            var index = start.value + 1
+            var count = 0
+
+            while index < byteCount {
+                let byte = base[index]
+                if _fastPath(byte != quoteByte && byte != ._backSlash && byte != ._newline
+                    && byte != ._return && (knownUTF8 || byte < 0x80))
+                {
+                    guard count < capacity else {
+                        cursor = start
+                        return nil
+                    }
+                    outBase[count] = byte
+                    count += 1
+                    index += 1
+                    continue
+                }
+
+                if byte == quoteByte {
+                    index += 1
+                    cursor = Cursor(value: index)
+                    guard source.isTokenBoundary(at: cursor) else {
+                        cursor = start
+                        return nil
+                    }
+                    return count
+                }
+
+                if byte == ._backSlash {
+                    cursor = Cursor(value: index + 1)
+                    guard
+                        let escaped = source[scalar: cursor],
+                        (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
+                        let value = try? source._decodedEscapeScalar(escaped, from: &cursor, in: cursor..<end)
+                    else {
+                        cursor = start
+                        return nil
+                    }
+                    if _fastPath(value < 0x80) {
+                        guard count < capacity else {
+                            cursor = start
+                            return nil
+                        }
+                        outBase[count] = UInt8(value)
+                        count += 1
+                    } else {
+                        let decoded = Unicode.Scalar(value) ?? Unicode.Scalar(0xFFFD)!
+                        guard count + decoded.utf8.count <= capacity else {
+                            cursor = start
+                            return nil
+                        }
+                        for encoded in decoded.utf8 {
+                            outBase[count] = encoded
+                            count += 1
+                        }
+                    }
+                    index = cursor.value
+                    continue
+                }
+
                 cursor = start
                 return nil
             }
-            return count
+
+            cursor = start
+            return nil
         }
 
         /// Parses a string token and returns its unescaped value.
         @inlinable
         @inline(always)
         mutating func parseStringValue() throws(JSONError) -> String {
-            try source.string(of: try parseStringRange())
+            if let quote = source[scalar: cursor],
+                quote == ._doubleQuote || quote == ._singleQuote,
+                let value = parseFastStringValue(quote: quote)
+            {
+                return value
+            }
+            return try source.string(of: try parseStringRange())
         }
 
         /// Parses a string token and returns its unescaped value.
         @inlinable
         @inline(always)
         mutating func parseStringValue(quote: Unicode.Scalar) throws(JSONError) -> String {
-            if let value = try parsePlainStringValue(quote: quote) {
+            if let value = parseFastStringValue(quote: quote) {
                 return value
             }
             return try source.string(of: try parseStringRange(quote: quote))
+        }
+
+        /// Fast quoted-string decoder: scans once to find the closing quote,
+        /// validating UTF-8 inline and recording escapes, then materializes the
+        /// `String` with exact capacity.
+        ///
+        /// Returns `nil` (restoring the cursor) for line continuations, invalid
+        /// escapes or other forms the general parser handles.
+        @usableFromInline
+        mutating func parseFastStringValue(quote: Unicode.Scalar) -> String? {
+            let start = cursor
+            let quoteByte = UInt8(truncatingIfNeeded: quote.value)
+            let bytes = source.bytes
+            guard start.value + 1 <= bytes.count, source[start] == quoteByte else { return nil }
+            let base = bytes.bindMemory(to: UInt8.self).baseAddress!
+            let count = bytes.count
+            let contentOffset = start.value + 1
+            let end = Cursor(value: count)
+
+            // Plain strings: fast byte scan plus `String(decoding:as:)`.
+            cursor.increment()
+            let plainContentStart = cursor
+            cursor = source.scanStringContent(
+                from: cursor,
+                quote: quoteByte,
+                stoppingAtLineBreaks: true,
+                stoppingAtNonASCII: !source.isKnownUTF8,
+            )
+            if source[cursor] == quoteByte {
+                let plainContentEnd = cursor
+                cursor.increment()
+                guard source.isTokenBoundary(at: cursor) else {
+                    cursor = start
+                    return nil
+                }
+                return String(
+                    decoding: UnsafeRawBufferPointer(
+                        rebasing: bytes[plainContentStart.value..<plainContentEnd.value],
+                    ),
+                    as: UTF8.self,
+                )
+            }
+
+            // Escaped strings: locate the closing quote, then decode into
+            // exact-capacity String storage.
+            cursor = start
+            guard source[start.incremented()] == ._backSlash else { return nil }
+            var index = contentOffset
+
+            while index < count {
+                let byte = base[index]
+                if byte == quoteByte {
+                    let endCursor = Cursor(value: index + 1)
+                    guard source.isTokenBoundary(at: endCursor) else {
+                        cursor = start
+                        return nil
+                    }
+                    cursor = endCursor
+                    return decodeEscapedString(
+                        from: contentOffset,
+                        to: index,
+                        base: base,
+                        end: end,
+                    )
+                }
+
+                if byte == ._backSlash {
+                    index += 1
+                    guard index < count else {
+                        cursor = start
+                        return nil
+                    }
+                    let escaped = base[index]
+                    if escaped == ._newline || escaped == ._return {
+                        cursor = start
+                        return nil
+                    }
+                    if escaped >= 0x80,
+                        let scalar = source[scalar: Cursor(value: index)],
+                        (source.lengthForLineTerminator(scalar, at: Cursor(value: index)) ?? 0) > 0
+                    {
+                        cursor = start
+                        return nil
+                    }
+                    switch escaped {
+                    case UInt8(ascii: "u"): index += 5
+                    case UInt8(ascii: "x"): index += 3
+                    default: index += 1
+                    }
+                    continue
+                }
+
+                if byte == ._newline || byte == ._return {
+                    cursor = start
+                    return nil
+                }
+
+                index += 1
+            }
+
+            cursor = start
+            return nil
+        }
+
+        /// Decodes an escaped string in `contentOffset..<contentEnd` into
+        /// `String` storage with exact raw-length capacity.
+        private func decodeEscapedString(
+            from contentOffset: Int,
+            to contentEnd: Int,
+            base: UnsafePointer<UInt8>,
+            end: Cursor,
+        ) -> String? {
+            let capacity = contentEnd - contentOffset
+            var index = contentOffset
+            var failed = false
+            let value = String(unsafeUninitializedCapacity: capacity) { buffer -> Int in
+                let outBase = UnsafeMutableRawPointer(buffer.baseAddress!)
+                var out = 0
+                while index < contentEnd {
+                    let byte = base[index]
+                    if byte != ._backSlash {
+                        var run = index + 1
+                        while run < contentEnd, base[run] != ._backSlash {
+                            run += 1
+                        }
+                        let runLength = run - index
+                        outBase.advanced(by: out).copyMemory(
+                            from: UnsafeRawPointer(base.advanced(by: index)),
+                            byteCount: runLength,
+                        )
+                        out += runLength
+                        index = run
+                        continue
+                    }
+
+                    var cursor = Cursor(value: index + 1)
+                    guard
+                        let escaped = source[scalar: cursor],
+                        (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
+                        let scalarValue = try? source._decodedEscapeScalar(
+                            escaped, from: &cursor, in: cursor..<end,
+                        )
+                    else {
+                        failed = true
+                        return 0
+                    }
+                    let scalar = Unicode.Scalar(scalarValue) ?? Unicode.Scalar(0xFFFD)!
+                    guard out + scalar.utf8.count <= capacity else {
+                        failed = true
+                        return 0
+                    }
+                    for encoded in scalar.utf8 {
+                        outBase.storeBytes(of: encoded, toByteOffset: out, as: UInt8.self)
+                        out += 1
+                    }
+                    index = cursor.value
+                }
+                return out
+            }
+            return failed ? nil : value
         }
 
         /// Parses a string that needs no unescaping.

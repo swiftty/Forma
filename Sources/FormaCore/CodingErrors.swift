@@ -52,6 +52,55 @@ public enum DecodingError: Error, Sendable {
 }
 
 extension DecodingError {
+    @usableFromInline
+    func prepending(_ component: CodingPath.Component) -> DecodingError {
+        var path = codingPath
+        path.components.insert(component, at: 0)
+        switch self {
+        case .typeMismatch(let type, let context):
+            return .typeMismatch(
+                type,
+                .init(
+                    codingPath: path,
+                    debugDescription: context.debugDescription,
+                    underlyingError: context.underlyingError,
+                    location: context.location,
+                ),
+            )
+        case .valueNotFound(let type, let context):
+            return .valueNotFound(
+                type,
+                .init(
+                    codingPath: path,
+                    debugDescription: context.debugDescription,
+                    underlyingError: context.underlyingError,
+                    location: context.location,
+                ),
+            )
+        case .keyNotFound(let key, let context):
+            return .keyNotFound(
+                key,
+                .init(
+                    codingPath: path,
+                    debugDescription: context.debugDescription,
+                    underlyingError: context.underlyingError,
+                    location: context.location,
+                ),
+            )
+        case .dataCorrupted(let context):
+            return .dataCorrupted(
+                .init(
+                    codingPath: path,
+                    debugDescription: context.debugDescription,
+                    underlyingError: context.underlyingError,
+                    location: context.location,
+                ),
+            )
+        }
+    }
+}
+
+extension DecodingError {
     /// The path to the value that failed to decode, from the root.
     public var codingPath: CodingPath {
         switch self {

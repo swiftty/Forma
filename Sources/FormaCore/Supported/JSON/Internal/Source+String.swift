@@ -1,12 +1,4 @@
 #if SupportJSON
-    private extension Source {
-        func appendBytes(in subrange: Range<Cursor>, to buffer: inout [UInt8]) {
-            extracting(unchecked: subrange).withUnsafeBytes {
-                buffer.append(contentsOf: $0)
-            }
-        }
-    }
-
     extension Source {
 
         /// Reads `count` hexadecimal digits starting at `cursor`.
@@ -50,80 +42,67 @@
                         as: UTF8.self,
                     )
                 }
-                var bytes: [UInt8] = []
-                bytes.reserveCapacity(range.byteCount)
-                try _appendDecodedBytes(in: range, to: &bytes)
-                return String(decoding: bytes, as: UTF8.self)
+                return try _decodedString(in: [range])
 
             case .ranges(let ranges):
-                var bytes: [UInt8] = []
-                bytes.reserveCapacity(
-                    ranges.ranges.reduce(0) { $0 + $1.byteCount }
-                )
-                for range in ranges.ranges {
-                    try _appendDecodedBytes(in: range, to: &bytes)
-                }
-                return String(decoding: bytes, as: UTF8.self)
+                return try _decodedString(in: ranges.ranges)
             }
         }
 
-        /// Appends the unescaped contents of `range` to `bytes`.
-        private func _appendDecodedBytes(
-            in range: Range<Cursor>,
-            to bytes: inout [UInt8],
-        ) throws(JSONError) {
-            var cursor = range.lowerBound
-            var runStart = cursor
+        /// Decodes escaped string ranges directly into `String`'s UTF-8 storage.
+        private func _decodedString(in ranges: some Collection<Range<Cursor>>) throws(JSONError) -> String {
+            let capacity = ranges.reduce(0) { $0 + $1.byteCount }
+            return try String(unsafeUninitializedCapacity: capacity) { buffer throws(JSONError) -> Int in
+                let destination = buffer.baseAddress!
+                let sourceBase = bytes.baseAddress!
+                var out = 0
 
-            while cursor < range.upperBound {
-                guard let byte = self[cursor] else {
-                    throw .brokenJSON(at: location(at: cursor))
+                for range in ranges {
+                    var cursor = range.lowerBound
+                    let upper = range.upperBound
+                    while cursor < upper {
+                        let byte = self[unchecked: cursor]
+                        if byte != ._backSlash {
+                            var run = cursor.incremented()
+                            while run < upper, self[unchecked: run] != ._backSlash {
+                                run.increment()
+                            }
+                            let count = run.value - cursor.value
+                            UnsafeMutableRawPointer(destination.advanced(by: out)).copyMemory(
+                                from: UnsafeRawPointer(sourceBase.advanced(by: cursor.value)),
+                                byteCount: count,
+                            )
+                            out += count
+                            cursor = run
+                            continue
+                        }
+
+                        cursor.increment()
+                        guard cursor < upper, let escaped = self[scalar: cursor] else {
+                            throw .brokenJSON(at: location(at: cursor))
+                        }
+                        let scalarValue = try _decodedEscapeScalar(escaped, from: &cursor, in: range)
+                        if let scalar = Unicode.Scalar(scalarValue) {
+                            for encoded in scalar.utf8 {
+                                destination[out] = encoded
+                                out += 1
+                            }
+                        } else {
+                            for encoded in Unicode.Scalar(0xFFFD)!.utf8 {
+                                destination[out] = encoded
+                                out += 1
+                            }
+                        }
+                    }
                 }
-
-                if byte != ._backSlash {
-                    // Scan raw bytes: continuation bytes never equal the ASCII
-                    // reverse solidus, so this is safe for multi-byte scalars.
-                    cursor.increment()
-                    continue
-                }
-
-                if runStart < cursor {
-                    appendBytes(in: runStart..<cursor, to: &bytes)
-                }
-
-                cursor.increment()
-                guard cursor < range.upperBound, let escaped = self[scalar: cursor] else {
-                    throw .brokenJSON(at: location(at: cursor))
-                }
-
-                try _appendEscapeSequence(escaped, from: &cursor, in: range, to: &bytes)
-                runStart = cursor
+                return out
             }
-
-            if runStart < cursor {
-                appendBytes(in: runStart..<cursor, to: &bytes)
-            }
-        }
-
-        /// Appends the unescaped form of an escape sequence to `bytes`.
-        ///
-        /// `cursor` points at the escaped character. It is advanced past the whole
-        /// escape sequence.
-        private func _appendEscapeSequence(
-            _ escaped: Unicode.Scalar,
-            from cursor: inout Cursor,
-            in range: Range<Cursor>,
-            to bytes: inout [UInt8],
-        ) throws(JSONError) {
-            let scalarValue = try _decodedEscapeScalar(escaped, from: &cursor, in: range)
-            _appendUnicodeScalar(scalarValue, to: &bytes)
         }
 
         /// Returns the Unicode scalar value of an escape sequence.
         ///
         /// `cursor` points at the escaped character. It is advanced past the whole
-        /// escape sequence. Unpaired surrogates yield U+FFFD, matching the
-        /// replacement behavior of ``_appendEscapeSequence(_:from:in:to:)``.
+        /// escape sequence. Unpaired surrogates yield U+FFFD.
         @usableFromInline
         func _decodedEscapeScalar(
             _ escaped: Unicode.Scalar,
@@ -221,19 +200,5 @@
             }
         }
 
-        /// Appends the UTF-8 encoding of a Unicode scalar to `bytes`.
-        private func _appendUnicodeScalar(_ value: UInt32, to bytes: inout [UInt8]) {
-            guard let scalar = Unicode.Scalar(value) else {
-                _appendReplacementCharacter(to: &bytes)
-                return
-            }
-            bytes.append(contentsOf: scalar.utf8)
-        }
-
-        @inlinable
-        @inline(always)
-        func _appendReplacementCharacter(to bytes: inout [UInt8]) {
-            bytes.append(contentsOf: Unicode.Scalar(0xFFFD)!.utf8)
-        }
     }
 #endif
