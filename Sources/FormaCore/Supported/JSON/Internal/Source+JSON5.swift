@@ -146,11 +146,16 @@
         /// return. Those bytes need the scalar path for validation or decoding.
         @inlinable
         @inline(always)
-        func scanStringContent(from cursor: Cursor, quote: UInt8, stoppingAtLineBreaks: Bool) -> Cursor {
+        func scanStringContent(
+            from cursor: Cursor,
+            quote: UInt8,
+            stoppingAtLineBreaks: Bool,
+            stoppingAtNonASCII: Bool = false,
+        ) -> Cursor {
             var cursor = cursor
             if stoppingAtLineBreaks {
                 while let byte = self[cursor],
-                    byte.isASCIIRange,
+                    (!stoppingAtNonASCII || byte.isASCIIRange),
                     byte != quote,
                     byte != ._backSlash,
                     byte != ._newline,
@@ -160,7 +165,7 @@
                 }
             } else {
                 while let byte = self[cursor],
-                    byte.isASCIIRange,
+                    (!stoppingAtNonASCII || byte.isASCIIRange),
                     byte != quote,
                     byte != ._backSlash
                 {

@@ -32,6 +32,8 @@
         @usableFromInline static let _I = UInt8(ascii: "I")
         @usableFromInline static let _N = UInt8(ascii: "N")
         @usableFromInline static let _X = UInt8(ascii: "X")
+        @usableFromInline static let _uppercaseT = UInt8(ascii: "T")
+        @usableFromInline static let _lowercaseT = UInt8(ascii: "t")
 
         @usableFromInline static let _dot = UInt8(ascii: ".")
 

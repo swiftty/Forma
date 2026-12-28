@@ -20,18 +20,19 @@ extension Source {
         try body(bytes)
     }
 
-    /// Whether `buffer` equals `utf8`.
+    /// Whether `buffer` equals the UTF-8 encoding of `string`.
     @inlinable
     @inline(always)
-    func bytesEqual(_ buffer: UnsafeRawBufferPointer, _ utf8: String.UTF8View) -> Bool {
-        guard buffer.count == utf8.count else { return false }
-        return utf8.withContiguousStorageIfAvailable { expected in
-            guard let base = buffer.baseAddress, let expectedBase = expected.baseAddress else {
-                // empty buffer both
-                return true
-            }
-            return memcmp(base, expectedBase, count: expected.count)
-        } ?? buffer.elementsEqual(utf8)
+    func bytesEqual(_ buffer: UnsafeRawBufferPointer, _ string: String) -> Bool {
+        let span = string.utf8Span
+        let expected = span.span.bytes
+        guard buffer.count == expected.byteCount else { return false }
+        if expected.byteCount == 0 { return true }
+        let base = buffer.bindMemory(to: UInt8.self).baseAddress!
+        for index in 0..<expected.byteCount where base[index] != expected[index] {
+            return false
+        }
+        return true
     }
 }
 

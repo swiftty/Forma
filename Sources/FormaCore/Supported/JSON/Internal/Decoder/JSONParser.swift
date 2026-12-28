@@ -224,15 +224,43 @@
             with context: inout Value.DecodingContext,
         ) throws(DecodingError) -> [Key: Value]
         where Key: CodingKeyRepresentable, Value: Decodable {
-            // The generic loop runs without specialization, so common concrete
-            // shapes get a fully specialized path.
-            if Key.self == String.self,
-                case .useDefaultKeys = session.options.pointee.keyDecodingStrategy
-            {
-                let result = try decodeStringKeyedDictionary(Value.self, with: &context)
-                return unsafeBitCast(result, to: [Key: Value].self)
+            if Key.self == String.self {
+                switch session.options.pointee.keyDecodingStrategy {
+                case .useDefaultKeys:
+                    if Value.self == Int.self {
+                        let result = try decodeStringKeyedIntDictionary(convertSnakeCase: false)
+                        return unsafeBitCast(result, to: [Key: Value].self)
+                    }
+                    let result = try decodeStringKeyedDictionary(Value.self, with: &context)
+                    return unsafeBitCast(result, to: [Key: Value].self)
+
+                case .convertFromSnakeCase:
+                    if Value.self == Int.self {
+                        let result = try decodeStringKeyedIntDictionary(convertSnakeCase: true)
+                        return unsafeBitCast(result, to: [Key: Value].self)
+                    }
+                    let result = try decodeStringKeyedDictionary(
+                        Value.self, convertSnakeCase: true, with: &context,
+                    )
+                    return unsafeBitCast(result, to: [Key: Value].self)
+
+                case .custom:
+                    break
+                }
             }
 
+            return try decodeDictionarySlow(keyType, with: &context)
+        }
+
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decodeDictionarySlow<Key, Value>(
+            _ keyType: Key.Type,
+            with context: inout Value.DecodingContext,
+        ) throws(DecodingError) -> [Key: Value]
+        where Key: CodingKeyRepresentable, Value: Decodable {
+            // The generic loop runs without specialization, so common concrete
+            // shapes get a fully specialized path.
             let session = self.session
             var reader = session.reader.pointee
             try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
@@ -292,45 +320,163 @@
             return Dictionary(elements, uniquingKeysWith: { $1 })
         }
 
+        /// Specialized `[String: Int]` path: keys are decoded straight into a
+        /// stack buffer and values are parsed without an existential decode or
+        /// an intermediate tuple array.
+        @usableFromInline
+        @_lifetime(self: copy self)
+        mutating func decodeStringKeyedIntDictionary(
+            convertSnakeCase: Bool,
+        ) throws(DecodingError) -> [String: Int] {
+            let session = self.session
+            let documentStart = session.reader.pointee.cursor
+            var reader = session.reader.pointee
+            do {
+                try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+            } catch {
+                session.reader.pointee = reader
+                throw error
+            }
+
+            var result: [String: Int] = [:]
+            if reader.source.bytes.count > 1024 {
+                result.reserveCapacity(min(reader.source.bytes.count / 8, 8192))
+            }
+
+            let rawKeyCapacity = 256
+            return try withUnsafeTemporaryAllocation(byteCount: rawKeyCapacity, alignment: 1) {
+                storage throws(DecodingError) -> [String: Int] in
+                let keyBuffer = UnsafeMutableRawBufferPointer(
+                    start: storage.baseAddress, count: rawKeyCapacity,
+                )
+
+                guard
+                    try reader.expectDictionaryInfix(initial: true)
+                        >> .dataCorrupted(codingPath: session.codingPath)
+                else {
+                    session.reader.pointee = reader
+                    return [:]
+                }
+
+                var context: Void = ()
+                while true {
+                    guard let keyCount = reader.parseKeyBytes(into: keyBuffer) else {
+                        reader.cursor = documentStart
+                        session.reader.pointee = reader
+                        return try decodeDictionarySlow(String.self, with: &context)
+                    }
+
+                    let finalCount =
+                        convertSnakeCase
+                        ? lowerCamelCaseBytes(in: keyBuffer, count: keyCount)
+                        : keyCount
+                    guard let finalCount else {
+                        reader.cursor = documentStart
+                        session.reader.pointee = reader
+                        return try decodeDictionarySlow(String.self, with: &context)
+                    }
+
+                    let key = String(
+                        decoding: UnsafeRawBufferPointer(rebasing: keyBuffer[0..<finalCount]),
+                        as: UTF8.self,
+                    )
+
+                    try reader.expectDictionaryKeySeparator()
+                        >> .dataCorrupted(codingPath: session.codingPath)
+
+                    let valueStart = reader.cursor
+                    _ = try reader.consumeWhitespaceAndPeek()
+                        >> .dataCorrupted(codingPath: session.codingPath)
+                    if let value = reader.parseFastIntValue() ?? reader.parseFastHexIntValue() {
+                        result[key] = value
+                    } else {
+                        reader.cursor = valueStart
+                        session.push(.stringKey(key))
+                        defer { session.pop() }
+                        session.reader.pointee = reader
+                        let value = try decode(Int.self, with: &context)
+                        reader = session.reader.pointee
+                        result[key] = value
+                    }
+
+                    guard
+                        try reader.expectDictionaryInfix(initial: false)
+                            >> .dataCorrupted(codingPath: session.codingPath)
+                    else { break }
+                }
+
+                session.reader.pointee = reader
+                return result
+            }
+        }
+
         @usableFromInline
         @_lifetime(self: copy self)
         @_specialize(where Value == Int)
         @_specialize(where Value == String)
         mutating func decodeStringKeyedDictionary<Value: Decodable>(
             _ valueType: Value.Type,
+            convertSnakeCase: Bool = false,
             with context: inout Value.DecodingContext,
         ) throws(DecodingError) -> [String: Value] {
-            // The reader lives in the shared session; keeping a local working
-            // copy avoids a class access for every byte consumed.
             let session = self.session
+            let documentStart = session.reader.pointee.cursor
             var reader = session.reader.pointee
             try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
 
-            var elements: [(String, Value)] = []
-            guard
-                try reader.expectDictionaryInfix(initial: true) >> .dataCorrupted(codingPath: session.codingPath)
-            else {
-                session.reader.pointee = reader
-                return [:]
+            var result: [String: Value] = [:]
+            if reader.source.bytes.count > 1024 {
+                result.reserveCapacity(min(reader.source.bytes.count / 8, 8192))
             }
 
-            repeat {
-                let key =
-                    try reader.parseStringOrIdentifierValue()
-                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+            let rawKeyCapacity = 256
+            return try withUnsafeTemporaryAllocation(byteCount: rawKeyCapacity, alignment: 1) {
+                storage throws(DecodingError) -> [String: Value] in
+                let keyBuffer = UnsafeMutableRawBufferPointer(
+                    start: storage.baseAddress, count: rawKeyCapacity,
+                )
 
-                session.push(.stringKey(key))
-                defer { session.pop() }
+                guard
+                    try reader.expectDictionaryInfix(initial: true)
+                        >> .dataCorrupted(codingPath: session.codingPath)
+                else {
+                    session.reader.pointee = reader
+                    return [:]
+                }
 
-                try reader.expectDictionaryKeySeparator() >> .dataCorrupted(codingPath: session.codingPath)
+                repeat {
+                    let key: String
+                    if let count = reader.parseKeyBytes(into: keyBuffer),
+                        let finalCount =
+                            convertSnakeCase
+                            ? lowerCamelCaseBytes(in: keyBuffer, count: count)
+                            : count
+                    {
+                        key = String(
+                            decoding: UnsafeRawBufferPointer(rebasing: keyBuffer[0..<finalCount]),
+                            as: UTF8.self,
+                        )
+                    } else {
+                        reader.cursor = documentStart
+                        session.reader.pointee = reader
+                        return try decodeDictionarySlow(String.self, with: &context)
+                    }
+
+                    try reader.expectDictionaryKeySeparator()
+                        >> .dataCorrupted(codingPath: session.codingPath)
+
+                    session.push(.stringKey(key))
+                    defer { session.pop() }
+                    session.reader.pointee = reader
+                    let value = try decode(Value.self, with: &context)
+                    reader = session.reader.pointee
+                    result[key] = value
+                } while try reader.expectDictionaryInfix(initial: false)
+                    >> .dataCorrupted(codingPath: session.codingPath)
+
                 session.reader.pointee = reader
-                elements.append((key, try decode(Value.self, with: &context)))
-                reader = session.reader.pointee
-            } while try reader.expectDictionaryInfix(initial: false)
-                >> .dataCorrupted(codingPath: session.codingPath)
-
-            session.reader.pointee = reader
-            return Dictionary(elements, uniquingKeysWith: { $1 })
+                return result
+            }
         }
 
         @usableFromInline
