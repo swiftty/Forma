@@ -1055,7 +1055,7 @@ private func `public structure gets a public initializer`() {
             }
 
             extension Foo: Forma::Decodable {
-                public init(
+                @inlinable public init(
                     from decoder: inout some Forma::Decoder & ~Escapable,
                     context: inout DecodingContext
                 ) throws(Forma::DecodingError) {
@@ -1101,7 +1101,8 @@ private func `public structure gets a public initializer`() {
                     self.value = _$value
                 }
 
-                private enum __macro_local_15PropertyStoragefMu_Helpers {
+                @usableFromInline enum __macro_local_15PropertyStoragefMu_Helpers {
+                    @usableFromInline
                     static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
                         _ decoder: inout any Forma::Decoder & ~Escapable,
                         _ type: T.Type,
@@ -1109,6 +1110,7 @@ private func `public structure gets a public initializer`() {
                     ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {
                         try decoder.decode(T.self, with: &context)
                     }
+                    @usableFromInline
                     @_disfavoredOverload
                     static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
                         _ decoder: inout any Forma::Decoder & ~Escapable,
@@ -1119,12 +1121,26 @@ private func `public structure gets a public initializer`() {
                     }
                 }
 
-                private struct __macro_local_15PropertyStoragefMu_ {
+                @usableFromInline struct __macro_local_15PropertyStoragefMu_ {
+                    @usableFromInline
                     var _$value: Int?
+                    @usableFromInline
+                    init() {
+                    }
                 }
 
-                private enum CodingKeys: String, CodingKey {
+                @usableFromInline enum CodingKeys: String, CodingKey {
                     case value
+
+                    @usableFromInline
+                    init?(stringValue: String) {
+                        self.init(rawValue: stringValue)
+                    }
+
+                    @usableFromInline
+                    init?(intValue: Int) {
+                        self.init(stringValue: "\\(intValue)")
+                    }
                 }
             }
             """,
@@ -1268,6 +1284,129 @@ private func `properties without a type annotation infer their type`() {
                 }
 
                 private enum _$FieldWitness: _$FieldTypes {
+                    static let _$valueDefault = 10
+                }
+            }
+            """,
+        macros: macros,
+    )
+}
+
+@Test
+private func `public structure with inferred types uses usableFromInline helpers`() {
+    assertMacroExpansion(
+        """
+        @Decodable
+        public struct Foo {
+            public var value = 10
+        }
+        """,
+        expandedSource: """
+            public struct Foo {
+                public var value = 10
+            }
+
+            extension Foo: Forma::Decodable {
+                @inlinable public init(
+                    from decoder: inout some Forma::Decoder & ~Escapable,
+                    context: inout DecodingContext
+                ) throws(Forma::DecodingError) {
+                    var _storage = __macro_local_15PropertyStoragefMu_()
+                    let _propertyDecoder = Forma::ContainerValueDecoder<Void, DecodingContext>.decode {
+                        decoder, context throws(Forma::DecodingError) in
+                        let key: CodingKeys?
+                        switch decoder.codingPath.components.last {
+                        case .some(.stringKey(let value)):
+                            key = CodingKeys(stringValue: value)
+                        case .some(.intKey(let value)):
+                            key = CodingKeys(intValue: value)
+                        case .some(.index), .none:
+                            key = nil
+                        }
+                        guard let key else {
+                            return
+                        }
+                        switch key {
+                        case .value:
+                            _storage._$value = try Self.__macro_local_15PropertyStoragefMu_Helpers.decode(&decoder, _$FieldWitness._$value.self, context: &context)
+                        }
+                    }
+                    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in
+                        try container.decode(
+                            with: &context,
+                            to: { (_: Void) in
+                                ()
+                            },
+                            (
+                                (.value, _propertyDecoder),
+                            ),
+                        )
+                    }
+                    if let _$value = _storage._$value {
+                        self.value = _$value
+                    } else if let _$value = (Swift.Optional<Any>.none as Any) as? _$FieldWitness._$value {
+                        self.value = _$value
+                    } else {
+                        throw Forma::DecodingError.dataCorrupted(
+                            .init(
+                                codingPath: Forma::CodingPath(components: [.stringKey(CodingKeys.value.stringValue)]),
+                                debugDescription: "Expected a value for key \\(CodingKeys.value.stringValue), but the key was not found.",
+                            )
+                        )
+                    }
+                }
+
+                @usableFromInline enum __macro_local_15PropertyStoragefMu_Helpers {
+                    @usableFromInline
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {
+                        try decoder.decode(T.self, with: &context)
+                    }
+                    @usableFromInline
+                    @_disfavoredOverload
+                    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(
+                        _ decoder: inout any Forma::Decoder & ~Escapable,
+                        _ type: T.Type,
+                        context: inout Context
+                    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Void {
+                        try decoder.decode(T.self)
+                    }
+                }
+
+                @usableFromInline struct __macro_local_15PropertyStoragefMu_ {
+                    @usableFromInline
+                    var _$value: _$FieldWitness._$value?
+                    @usableFromInline
+                    init() {
+                    }
+                }
+
+                @usableFromInline enum CodingKeys: String, CodingKey {
+                    case value
+
+                    @usableFromInline
+                    init?(stringValue: String) {
+                        self.init(rawValue: stringValue)
+                    }
+
+                    @usableFromInline
+                    init?(intValue: Int) {
+                        self.init(stringValue: "\\(intValue)")
+                    }
+                }
+
+                @usableFromInline protocol _$FieldTypes {
+                    associatedtype _$value
+                    static var _$valueDefault: _$value {
+                        get
+                    }
+                }
+
+                @usableFromInline enum _$FieldWitness: _$FieldTypes {
+                    @usableFromInline
                     static let _$valueDefault = 10
                 }
             }

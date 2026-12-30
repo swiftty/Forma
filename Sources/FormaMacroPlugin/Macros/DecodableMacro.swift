@@ -31,9 +31,14 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
 
         let aliases = storedProperties(of: structDecl, in: context, diagnose: false)
             .filter { $0.isOptional != nil }
+        // An `@inlinable` initializer in the generated extension can only
+        // reference the aliases when they are usable from inline.
+        let inlinable = !accessLevel(of: structDecl).isEmpty
         return aliases.map { property in
             DeclSyntax(
-                stringLiteral: "private typealias \(property.typeAliasName) = \(property.type)"
+                stringLiteral: inlinable
+                    ? "@usableFromInline typealias \(property.typeAliasName) = \(property.type)"
+                    : "private typealias \(property.typeAliasName) = \(property.type)"
             )
         }
     }
@@ -85,12 +90,18 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
         let typeAliasesProperties = isNested(structDecl, in: context)
 
         let accessLevel = accessLevel(of: structDecl)
+        // Only `public` and `package` declarations can be inlined into other
+        // modules, so only they get `@inlinable`. The helpers the generated
+        // initializer references then become `@usableFromInline` instead of
+        // `private`; for internal and private types nothing changes.
+        let inlinable = !accessLevel.isEmpty
         var members: [String] = []
 
         if !hasInitializer {
             members.append(
                 initializerSource(
                     accessLevel: accessLevel,
+                    inlinable: inlinable,
                     properties: properties,
                     typeAliasesProperties: typeAliasesProperties,
                     in: context,
@@ -100,12 +111,19 @@ struct DecodableMacro: MemberMacro, ExtensionMacro {
 
         if !hasCodingKeys {
             members.append(
-                codingKeysSource(properties: properties, keyStrategy: keyStrategy)
+                codingKeysSource(
+                    properties: properties,
+                    keyStrategy: keyStrategy,
+                    inlinable: inlinable,
+                )
             )
         }
 
         if !hasInitializer,
-            let inferredFieldTypes = inferredFieldTypesSource(properties: properties)
+            let inferredFieldTypes = inferredFieldTypesSource(
+                properties: properties,
+                inlinable: inlinable,
+            )
         {
             members.append(inferredFieldTypes)
         }
@@ -264,12 +282,13 @@ private extension DecodableMacro {
 
     static func initializerSource(
         accessLevel: String,
+        inlinable: Bool,
         properties: [StoredProperty],
         typeAliasesProperties: Bool,
         in context: some MacroExpansionContext,
     ) -> String {
         var lines: [String] = [
-            "\(accessLevel)init(",
+            inlinable ? "@inlinable \(accessLevel)init(" : "\(accessLevel)init(",
             "    from decoder: inout some Forma::Decoder & ~Escapable,",
             "    context: inout DecodingContext",
             ") throws(Forma::DecodingError) {",
@@ -367,7 +386,14 @@ private extension DecodableMacro {
         lines.append("}")
 
         lines.append("")
-        lines.append("private enum \(decodeHelperName) {")
+        lines.append(
+            inlinable
+                ? "@usableFromInline enum \(decodeHelperName) {"
+                : "private enum \(decodeHelperName) {"
+        )
+        if inlinable {
+            lines.append("    @usableFromInline")
+        }
         lines.append("    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(")
         lines.append("        _ decoder: inout any Forma::Decoder & ~Escapable,")
         lines.append("        _ type: T.Type,")
@@ -375,6 +401,9 @@ private extension DecodableMacro {
         lines.append("    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {")
         lines.append("        try decoder.decode(T.self, with: &context)")
         lines.append("    }")
+        if inlinable {
+            lines.append("    @usableFromInline")
+        }
         lines.append("    @_disfavoredOverload")
         lines.append("    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(")
         lines.append("        _ decoder: inout any Forma::Decoder & ~Escapable,")
@@ -386,11 +415,24 @@ private extension DecodableMacro {
         lines.append("}")
 
         lines.append("")
-        lines.append("private struct \(storageName) {")
+        lines.append(
+            inlinable
+                ? "@usableFromInline struct \(storageName) {"
+                : "private struct \(storageName) {"
+        )
         for property in properties {
+            if inlinable {
+                lines.append("    @usableFromInline")
+            }
             lines.append(
                 "    var \(property.storageName): \(property.reference(typeAliasesProperties: typeAliasesProperties))?"
             )
+        }
+        if inlinable {
+            // The implicit memberwise initializer is internal, so an
+            // `@inlinable` initializer cannot use it; declare it explicitly.
+            lines.append("    @usableFromInline")
+            lines.append("    init() {}")
         }
         lines.append("}")
 
@@ -400,11 +442,18 @@ private extension DecodableMacro {
     static func codingKeysSource(
         properties: [StoredProperty],
         keyStrategy: CodingKeyStrategy,
+        inlinable: Bool,
     ) -> String {
         if properties.isEmpty {
-            return "private enum CodingKeys: CodingKey {}"
+            return inlinable
+                ? "@usableFromInline enum CodingKeys: CodingKey {}"
+                : "private enum CodingKeys: CodingKey {}"
         } else {
-            var lines = ["private enum CodingKeys: String, CodingKey {"]
+            var lines = [
+                inlinable
+                    ? "@usableFromInline enum CodingKeys: String, CodingKey {"
+                    : "private enum CodingKeys: String, CodingKey {"
+            ]
             lines.append(
                 contentsOf: properties.map { property in
                     let key = keyStrategy.codingKey(for: property.name)
@@ -414,28 +463,56 @@ private extension DecodableMacro {
                     return "    case \(property.name) = \"\(key)\""
                 }
             )
+            if inlinable {
+                // The synthesized `init?(stringValue:)` and
+                // `init?(intValue:)` of a raw-value enum are internal, so
+                // an `@inlinable` initializer cannot call them; declare
+                // them explicitly instead.
+                lines.append("")
+                lines.append("    @usableFromInline")
+                lines.append("    init?(stringValue: String) {")
+                lines.append("        self.init(rawValue: stringValue)")
+                lines.append("    }")
+                lines.append("")
+                lines.append("    @usableFromInline")
+                lines.append("    init?(intValue: Int) {")
+                lines.append("        self.init(stringValue: \"\\(intValue)\")")
+                lines.append("    }")
+            }
             lines.append("}")
             return lines.joined(separator: "\n")
         }
     }
 
     static func inferredFieldTypesSource(
-        properties: [StoredProperty]
+        properties: [StoredProperty],
+        inlinable: Bool,
     ) -> String? {
         let inferred = properties.filter { $0.inferredDefault != nil }
         guard !inferred.isEmpty else {
             return nil
         }
 
-        var lines: [String] = ["private protocol _$FieldTypes {"]
+        var lines: [String] = [
+            inlinable
+                ? "@usableFromInline protocol _$FieldTypes {"
+                : "private protocol _$FieldTypes {"
+        ]
         for property in inferred {
             lines.append("    associatedtype _$\(property.name)")
             lines.append("    static var _$\(property.name)Default: _$\(property.name) { get }")
         }
         lines.append("}")
         lines.append("")
-        lines.append("private enum _$FieldWitness: _$FieldTypes {")
+        lines.append(
+            inlinable
+                ? "@usableFromInline enum _$FieldWitness: _$FieldTypes {"
+                : "private enum _$FieldWitness: _$FieldTypes {"
+        )
         for property in inferred {
+            if inlinable {
+                lines.append("    @usableFromInline")
+            }
             lines.append("    static let _$\(property.name)Default = \(property.inferredDefault!)")
         }
         lines.append("}")

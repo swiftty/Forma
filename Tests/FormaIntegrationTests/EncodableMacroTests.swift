@@ -12,6 +12,15 @@
     }
 
     @Encodable
+    public struct MacroPublicEncodableRecord {
+        public let value: Int
+
+        public init(value: Int) {
+            self.value = value
+        }
+    }
+
+    @Encodable
     private struct MacroEncodableEmptyRecord {
     }
 
@@ -121,6 +130,17 @@
     }
 
     @Codable
+    public struct MacroPublicCodableRecord: Equatable {
+        public let id: Int
+        public let name: String
+
+        public init(id: Int, name: String) {
+            self.id = id
+            self.name = name
+        }
+    }
+
+    @Codable
     private struct MacroCodableMacroRecord: Equatable {
         var id: Int
         let name: String
@@ -190,6 +210,18 @@
     private func `encodable macro encodes stored properties`() throws {
         let value = MacroEncodableRecord(id: 1, name: "swift", score: 2.5, tags: ["a", "b"])
         #expect(try encodedJSON(value) == #"{"id":1,"name":"swift","score":2.5,"tags":["a","b"]}"#)
+    }
+
+    @Test
+    private func `encodable macro encodes public structures`() throws {
+        #expect(try encodedJSON(MacroPublicEncodableRecord(value: 7)) == #"{"value":7}"#)
+    }
+
+    @Test
+    private func `codable macro round trips public structures`() throws {
+        let value = MacroPublicCodableRecord(id: 1, name: "swift")
+        let data = try JSONEncoder().encode(value)
+        #expect(try JSONDecoder().decode(MacroPublicCodableRecord.self, from: data) == value)
     }
 
     @Test

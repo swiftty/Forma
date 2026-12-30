@@ -386,7 +386,7 @@ private func `public structure gets a public encoding function`() {
             }
 
             extension Foo: Forma::Encodable {
-                public func encode(
+                @inlinable public func encode(
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
@@ -395,8 +395,18 @@ private func `public structure gets a public encoding function`() {
                     }
                 }
 
-                private enum CodingKeys: String, CodingKey {
+                @usableFromInline enum CodingKeys: String, CodingKey {
                     case value
+
+                    @usableFromInline
+                    init?(stringValue: String) {
+                        self.init(rawValue: stringValue)
+                    }
+
+                    @usableFromInline
+                    init?(intValue: Int) {
+                        self.init(stringValue: "\\(intValue)")
+                    }
                 }
             }
             """,

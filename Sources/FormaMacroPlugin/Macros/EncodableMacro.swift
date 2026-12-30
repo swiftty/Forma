@@ -75,12 +75,18 @@ struct EncodableMacro: ExtensionMacro {
         let hasEncodeFunction = structDecl.hasEncodableFunction
 
         let accessLevel = accessLevel(of: structDecl)
+        // Only `public` and `package` declarations can be inlined into
+        // other modules, so only they get `@inlinable`. The generated
+        // `CodingKeys` then becomes `@usableFromInline` instead of
+        // `private`; for internal and private types nothing changes.
+        let inlinable = !accessLevel.isEmpty
         var members: [String] = []
 
         if !hasEncodeFunction {
             members.append(
                 encodeFunctionSource(
                     accessLevel: accessLevel,
+                    inlinable: inlinable,
                     properties: properties,
                 )
             )
@@ -88,7 +94,11 @@ struct EncodableMacro: ExtensionMacro {
 
         if !hasCodingKeys, !decodableProvidesCodingKeys {
             members.append(
-                codingKeysSource(properties: properties, keyStrategy: keyStrategy)
+                codingKeysSource(
+                    properties: properties,
+                    keyStrategy: keyStrategy,
+                    inlinable: inlinable,
+                )
             )
         }
 
@@ -167,10 +177,11 @@ private extension EncodableMacro {
 
     static func encodeFunctionSource(
         accessLevel: String,
+        inlinable: Bool,
         properties: [StoredProperty],
     ) -> String {
         var lines: [String] = [
-            "\(accessLevel)func encode(",
+            inlinable ? "@inlinable \(accessLevel)func encode(" : "\(accessLevel)func encode(",
             "    to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,",
             "    with context: inout EncodingContext",
             ") throws(Forma::EncodingError) {",
@@ -209,11 +220,18 @@ private extension EncodableMacro {
     static func codingKeysSource(
         properties: [StoredProperty],
         keyStrategy: CodingKeyStrategy,
+        inlinable: Bool,
     ) -> String {
         if properties.isEmpty {
-            return "private enum CodingKeys: CodingKey {}"
+            return inlinable
+                ? "@usableFromInline enum CodingKeys: CodingKey {}"
+                : "private enum CodingKeys: CodingKey {}"
         } else {
-            var lines = ["private enum CodingKeys: String, CodingKey {"]
+            var lines = [
+                inlinable
+                    ? "@usableFromInline enum CodingKeys: String, CodingKey {"
+                    : "private enum CodingKeys: String, CodingKey {"
+            ]
             lines.append(
                 contentsOf: properties.map { property in
                     let key = keyStrategy.codingKey(for: property.name)
@@ -223,6 +241,22 @@ private extension EncodableMacro {
                     return "    case \(property.name) = \"\(key)\""
                 }
             )
+            if inlinable {
+                // The synthesized `init?(stringValue:)` and
+                // `init?(intValue:)` of a raw-value enum are internal, so
+                // an `@inlinable` function cannot call them; declare
+                // them explicitly instead.
+                lines.append("")
+                lines.append("    @usableFromInline")
+                lines.append("    init?(stringValue: String) {")
+                lines.append("        self.init(rawValue: stringValue)")
+                lines.append("    }")
+                lines.append("")
+                lines.append("    @usableFromInline")
+                lines.append("    init?(intValue: Int) {")
+                lines.append("        self.init(stringValue: \"\\(intValue)\")")
+                lines.append("    }")
+            }
             lines.append("}")
             return lines.joined(separator: "\n")
         }
