@@ -115,6 +115,36 @@
         }
     }
 
+    public struct MacroPublicNestedParent {
+        public var child: MacroPublicNestedParent.Child
+
+        public init(child: MacroPublicNestedParent.Child) {
+            self.child = child
+        }
+    }
+
+    extension MacroPublicNestedParent {
+        @Decodable
+        public struct Child {
+            public var value: Int
+            public var other: Other
+
+            public init(value: Int, other: Other) {
+                self.value = value
+                self.other = other
+            }
+        }
+
+        @Decodable
+        public struct Other {
+            public var value: Float
+
+            public init(value: Float) {
+                self.value = value
+            }
+        }
+    }
+
     private struct MacroContext: ~Copyable {
         var factor: Int
     }
@@ -243,6 +273,16 @@
         )
 
         #expect(value == MacroCustomKeyRecord(value: 7))
+    }
+
+    @Test
+    private func `decodable macro decodes public nested structures`() throws {
+        let value = try JSONDecoder().decode(
+            MacroPublicNestedParent.Child.self,
+            from: data(#"{"value": 1, "other": {"value": 2.5}}"#),
+        )
+        #expect(value.value == 1)
+        #expect(value.other.value == 2.5)
     }
 
     @Test
