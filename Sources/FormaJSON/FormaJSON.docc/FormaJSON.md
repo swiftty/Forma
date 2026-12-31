@@ -8,12 +8,12 @@ A JSON and JSON5 decoder and a JSON encoder for Forma.
 and ``JSONEncoder``, which writes standard JSON. Both build on the protocols and
 containers declared in `FormaCore`.
 
-The `Forma` library product re-exports this module when the `SupportJSON` trait
-is enabled, so you normally import `Forma` rather than `FormaJSON`.
+`FormaJSON` is a separate library product, so import it directly for JSON
+coding. Import `Forma` as well for the macros.
 
 ```swift
 import Foundation
-import Forma
+import FormaJSON
 
 let data = Data(#"{"id": 1, "name": "swift"}"#.utf8)
 let user = try JSONDecoder().decode(User.self, from: data)

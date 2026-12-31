@@ -15,14 +15,16 @@ let package = Package(
             name: "Forma",
             targets: ["Forma"]
         ),
+        .library(
+            name: "FormaJSON",
+            targets: ["FormaJSON"]
+        ),
     ],
     traits: [
         .default(enabledTraits: [
             "Macros",
-            "SupportJSON",
         ]),
         .trait(name: "Macros", description: "Codable macros"),
-        .trait(name: "SupportJSON", description: "JSONDecoder support"),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
@@ -37,10 +39,6 @@ let package = Package(
             name: "Forma",
             dependencies: [
                 "FormaCore",
-                .target(
-                    name: "FormaJSON",
-                    condition: .when(traits: ["SupportJSON"]),
-                ),
                 .target(
                     name: "FormaMacros",
                     condition: .when(traits: ["Macros"]),
@@ -91,10 +89,7 @@ let package = Package(
             name: "FormaTests",
             dependencies: [
                 "FormaCore",
-                .target(
-                    name: "FormaJSON",
-                    condition: .when(traits: ["SupportJSON"]),
-                ),
+                "FormaJSON",
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
@@ -116,6 +111,7 @@ let package = Package(
             name: "FormaIntegrationTests",
             dependencies: [
                 "Forma",
+                "FormaJSON",
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),

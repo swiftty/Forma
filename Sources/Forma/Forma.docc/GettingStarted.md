@@ -4,7 +4,8 @@ Add Forma to your project and decode your first JSON document.
 
 ## Add the package
 
-Declare the dependency in `Package.swift` and add the `Forma` product to your target:
+Declare the dependency in `Package.swift` and add the `Forma` product to your target.
+Add the `FormaJSON` product as well for `JSONDecoder` and `JSONEncoder`:
 
 ```swift
 // Package.swift
@@ -16,32 +17,34 @@ targets: [
         name: "MyApp",
         dependencies: [
             .product(name: "Forma", package: "Forma"),
+            .product(name: "FormaJSON", package: "Forma"),
         ]
     ),
 ]
 ```
 
-The `Macros` and `SupportJSON` traits are enabled by default. `Macros` provides the
+The `Macros` trait is enabled by default and provides the
 ``Codable(keyStrategy:)``, ``Decodable(keyStrategy:)`` and ``Encodable(keyStrategy:)``
-macros; `SupportJSON` provides ``JSONDecoder`` and ``JSONEncoder``. Disable `Macros`
-to leave the macro plugin and swift-syntax out of the build when you only need the
-protocols:
+macros. ``JSONDecoder`` and ``JSONEncoder`` come from the `FormaJSON` product.
+Disable `Macros` to leave the macro plugin and swift-syntax out of the build when
+you only need the protocols:
 
 ```swift
 .package(
     url: "https://github.com/swiftty/Forma.git",
     from: "0.1.0",
-    traits: ["SupportJSON"],
+    traits: [],
 ),
 ```
 
 ## Decode JSON
 
-Import `Forma` and apply a macro to the type you want to decode:
+Import `Forma` and `FormaJSON` and apply a macro to the type you want to decode:
 
 ```swift
 import Foundation
 import Forma
+import FormaJSON
 
 @Decodable
 struct User {

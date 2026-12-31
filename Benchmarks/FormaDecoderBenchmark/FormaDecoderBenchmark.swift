@@ -4,6 +4,7 @@ import Benchmark
 import Foundation
 import Forma
 import FormaBenchmarkSupport
+import FormaJSON
 import Serialization
 import SerializationJSON
 
@@ -142,14 +143,14 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder().decode([String: Int].self, from: intDictionaryData)
+            let result = try! FormaJSON::JSONDecoder().decode([String: Int].self, from: intDictionaryData)
             blackHole(result)
         }
     }
 
     Benchmark("Forma nestedRecords", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder().decode([BenchmarkRecord].self, from: recordArrayData)
+            let result = try! FormaJSON::JSONDecoder().decode([BenchmarkRecord].self, from: recordArrayData)
             blackHole(result)
         }
     }
@@ -185,11 +186,11 @@ let benchmarks: @Sendable () -> Void = {
     // Slow paths: only `.useDefaultKeys` with unescaped keys reaches the keyed container's raw-key fast path,
     // and only `.useDefaultKeys` reaches the specialized string-keyed dictionary path. These benchmarks
     // measure the flows that miss those optimizations.
-    let snakeCaseOptions = Forma::JSONDecoder.Options(keyDecodingStrategy: .convertFromSnakeCase)
+    let snakeCaseOptions = FormaJSON::JSONDecoder.Options(keyDecodingStrategy: .convertFromSnakeCase)
 
     Benchmark("Forma intDictionary convertFromSnakeCase", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder(options: snakeCaseOptions)
+            let result = try! FormaJSON::JSONDecoder(options: snakeCaseOptions)
                 .decode([String: Int].self, from: intDictionarySnakeCaseData)
             blackHole(result)
         }
@@ -206,7 +207,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma nestedRecords convertFromSnakeCase", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder(options: snakeCaseOptions)
+            let result = try! FormaJSON::JSONDecoder(options: snakeCaseOptions)
                 .decode([BenchmarkRecord].self, from: recordArraySnakeCaseData)
             blackHole(result)
         }
@@ -223,7 +224,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma nestedRecords escapedKeys", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder()
+            let result = try! FormaJSON::JSONDecoder()
                 .decode([BenchmarkRecord].self, from: recordArrayEscapedKeysData)
             blackHole(result)
         }
@@ -247,7 +248,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma strings escaped", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder().decode([String].self, from: escapedStringsData)
+            let result = try! FormaJSON::JSONDecoder().decode([String].self, from: escapedStringsData)
             blackHole(result)
         }
     }
@@ -268,7 +269,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma strings unicode", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder().decode([String].self, from: unicodeStringsData)
+            let result = try! FormaJSON::JSONDecoder().decode([String].self, from: unicodeStringsData)
             blackHole(result)
         }
     }
@@ -289,7 +290,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma recordWithUnknownKeys", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder()
+            let result = try! FormaJSON::JSONDecoder()
                 .decode(BenchmarkRecord.self, from: recordWithUnknownKeysData)
             blackHole(result)
         }
@@ -313,18 +314,18 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("Forma json5 intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONDecoder()
+            let result = try! FormaJSON::JSONDecoder()
                 .decode([String: Int].self, from: intDictionaryJSON5Data)
             blackHole(result)
         }
     }
 
     do {
-        let iso8601Options = Forma::JSONDecoder.Options(dateDecodingStrategy: .iso8601)
+        let iso8601Options = FormaJSON::JSONDecoder.Options(dateDecodingStrategy: .iso8601)
 
         Benchmark("Forma dates iso8601", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONDecoder(options: iso8601Options)
+                let result = try! FormaJSON::JSONDecoder(options: iso8601Options)
                     .decode([Date].self, from: iso8601DatesData)
                 blackHole(result)
             }
@@ -365,7 +366,7 @@ let benchmarks: @Sendable () -> Void = {
 
         Benchmark("Forma OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
+                let result = try! FormaJSON::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
                 blackHole(result)
             }
         }

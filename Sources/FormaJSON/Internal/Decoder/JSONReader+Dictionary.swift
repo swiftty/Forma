@@ -1,51 +1,49 @@
-#if SupportJSON
-    public import FormaCore
+public import FormaCore
 
-    extension JSONReader {
-        @inlinable
-        @inline(always)
-        mutating func parseDictionaryBeginning() throws(JSONError) {
-            let ch = try consumeWhitespaceAndPeek()
-            guard ch == ._leftBrace else {
-                throw .unexpectedCharacter(at: source.location(at: cursor))
-            }
-            cursor.increment()
+extension JSONReader {
+    @inlinable
+    @inline(always)
+    mutating func parseDictionaryBeginning() throws(JSONError) {
+        let ch = try consumeWhitespaceAndPeek()
+        guard ch == ._leftBrace else {
+            throw .unexpectedCharacter(at: source.location(at: cursor))
         }
+        cursor.increment()
+    }
 
-        @inlinable
-        @inline(always)
-        mutating func expectDictionaryInfix(initial: Bool) throws(JSONError) -> Bool {
-            let ch = try consumeWhitespaceAndPeek()
-            switch (initial, ch) {
-            case (_, ._rightBrace):
+    @inlinable
+    @inline(always)
+    mutating func expectDictionaryInfix(initial: Bool) throws(JSONError) -> Bool {
+        let ch = try consumeWhitespaceAndPeek()
+        switch (initial, ch) {
+        case (_, ._rightBrace):
+            cursor.increment()
+            return false
+
+        case (false, ._comma):
+            cursor.increment()
+            // e.g. `{"a": 1,}`
+            if try consumeWhitespaceAndPeek() == ._rightBrace {
                 cursor.increment()
                 return false
-
-            case (false, ._comma):
-                cursor.increment()
-                // e.g. `{"a": 1,}`
-                if try consumeWhitespaceAndPeek() == ._rightBrace {
-                    cursor.increment()
-                    return false
-                }
-                return true
-
-            case (true, _):
-                return true
-
-            case (false, _):
-                throw .unexpectedCharacter(at: source.location(at: cursor))
             }
-        }
+            return true
 
-        @inlinable
-        @inline(always)
-        mutating func expectDictionaryKeySeparator() throws(JSONError) {
-            let ch = try consumeWhitespaceAndPeek()
-            guard ch == ._colon else {
-                throw .unexpectedCharacter(at: source.location(at: cursor))
-            }
-            cursor.increment()
+        case (true, _):
+            return true
+
+        case (false, _):
+            throw .unexpectedCharacter(at: source.location(at: cursor))
         }
     }
-#endif
+
+    @inlinable
+    @inline(always)
+    mutating func expectDictionaryKeySeparator() throws(JSONError) {
+        let ch = try consumeWhitespaceAndPeek()
+        guard ch == ._colon else {
+            throw .unexpectedCharacter(at: source.location(at: cursor))
+        }
+        cursor.increment()
+    }
+}

@@ -18,12 +18,16 @@ targets: [
         name: "MyApp",
         dependencies: [
             .product(name: "Forma", package: "Forma"),
+            .product(name: "FormaJSON", package: "Forma"),
         ]
     ),
 ]
 ```
 
 Adjust the package reference to match how you added the dependency.
+
+The `FormaJSON` product provides `JSONDecoder` and `JSONEncoder` separately from
+`Forma`, so add it when you want JSON coding.
 
 The `Macros` trait is enabled by default and provides the `@Decodable`,
 `@Encodable` and `@Codable` macros. Disable it when you only need the protocols:
@@ -33,7 +37,7 @@ the macro plugin and swift-syntax are then left out of the build.
 .package(
     url: "https://github.com/swiftty/Forma.git",
     from: "0.1.0",
-    traits: ["SupportJSON"],
+    traits: [],
 ),
 ```
 
@@ -44,6 +48,7 @@ Import `Forma` to use the macro.
 ```swift
 import Foundation
 import Forma
+import FormaJSON
 
 @Decodable
 struct User {

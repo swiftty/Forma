@@ -94,7 +94,7 @@ extension DecodingError {
                     debugDescription: context.debugDescription,
                     underlyingError: context.underlyingError,
                     location: context.location,
-                ),
+                )
             )
         }
     }
