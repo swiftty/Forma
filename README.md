@@ -118,15 +118,25 @@ extension User: Decodable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: User.init,
-                (
-                    (.id, .decode(Int.self)),
-                    (.name, .decode(String.self)),
-                )
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var id: Int?
+        var name: String?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .id:
+                id = try container.decodeField(field, as: Int.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self = User(
+            id: try id.orDataCorrupted(codingPath: container.codingPath(appending: .id)),
+            name: try name.orDataCorrupted(codingPath: container.codingPath(appending: .name))
+        )
     }
 }
 ```

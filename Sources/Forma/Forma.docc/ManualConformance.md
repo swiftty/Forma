@@ -42,7 +42,7 @@ extension User: Decodable {
 
         var id: Int?
         var name: String?
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .id:
                 id = try container.decodeField(field, as: Int.self)
@@ -53,8 +53,8 @@ extension User: Decodable {
             }
         }
 
-        self.id = try id.orDataCorrupted()
-        self.name = try name.orDataCorrupted()
+        self.id = try id.orDataCorrupted(codingPath: container.codingPath(appending: .id))
+        self.name = try name.orDataCorrupted(codingPath: container.codingPath(appending: .name))
     }
 }
 ```
@@ -137,42 +137,45 @@ let measurement = try JSONDecoder().decode(Measurement.self, from: data, with: &
 
 ## Discriminated decoding
 
-`KeyedDecodingContainer.decode(_:forKey:to:)` decodes a discriminator first and
-passes the rest of the container to a closure. It is the building block for
+Collect the discriminator and every field in one `nextField()` pass, then
+branch on the discriminator after the loop. It is the building block for
 discriminated unions: the discriminator decides which fields exist and how they
 are typed.
 
 ```swift
 init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+    var type: String?
+    var radius: Double?
+
     var container = try decoder.container(keyedBy: CodingKeys.self)
-    self = try container.decode(String.self, forKey: .type) {
-        type, payload throws(DecodingError) -> Shape in
-        switch type {
-        case "circle":
-            var radius: Double?
-            while let field = payload.nextField() {
-                switch field.key {
-                case .radius:
-                    radius = try payload.decodeField(field, as: Double.self)
-                case .type, nil:
-                    try payload.skipField(field)
-                }
-            }
-            return .circle(radius: try radius.orDataCorrupted())
-        default:
-            throw .dataCorrupted(
-                .init(
-                    codingPath: payload.codingPath,
-                    debugDescription: "Unknown shape type \(type)"
-                )
-            )
+
+    while let field = try container.nextField() {
+        switch field.key {
+        case .type:
+            type = try container.decodeField(field, as: String.self)
+        case .radius:
+            radius = try container.decodeField(field, as: Double.self)
+        case nil:
+            try container.skipField(field)
         }
+    }
+
+    switch try type.orDataCorrupted(codingPath: container.codingPath(appending: .type)) {
+    case "circle":
+        self = .circle(radius: try radius.orDataCorrupted(codingPath: container.codingPath(appending: .radius)))
+    case let other:
+        throw .dataCorrupted(
+            .init(
+                codingPath: container.codingPath(appending: .type),
+                debugDescription: "Unknown shape type \(other)"
+            )
+        )
     }
 }
 ```
 
-The JSON container replays the remaining values, so payload fields may appear
-before the discriminator in the source document. Unknown keys are skipped.
+Because the branch happens after the loop, payload fields may appear before
+the discriminator in the source document. Unknown keys are skipped.
 
 ## Deferred decoding
 
@@ -194,7 +197,7 @@ struct Node: Decodable {
         var container = try decoder.container(keyedBy: CodingKeys.self)
         var value: Int?
         var children: Deferred<[Node]>??
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .value:
                 value = try container.decodeField(field, as: Int.self)
@@ -204,7 +207,7 @@ struct Node: Decodable {
                 try container.skipField(field)
             }
         }
-        self.value = try value.orDataCorrupted()
+        self.value = try value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
         self.children = children ?? nil
     }
 }

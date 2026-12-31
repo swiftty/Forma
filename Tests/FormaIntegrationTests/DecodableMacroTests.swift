@@ -367,10 +367,30 @@
             )
             Issue.record("Expected a data corruption error")
         } catch {
-            guard case .dataCorrupted = (error as DecodingError) else {
+            guard case .dataCorrupted(let context) = (error as DecodingError) else {
                 Issue.record("Expected a data corruption error, received \(error)")
                 return
             }
+            #expect(context.codingPath.components == [.stringKey("tags")])
+            #expect(context.debugDescription == "Missing required field")
+        }
+    }
+
+    @Test
+    private func `decodable macro reports a nested missing key with the full coding path`() throws {
+        do {
+            _ = try JSONDecoder().decode(
+                Parent.self,
+                from: data(#"{"child": {"value": 1, "infered": "x"}}"#),
+            )
+            Issue.record("Expected a data corruption error")
+        } catch {
+            guard case .dataCorrupted(let context) = (error as DecodingError) else {
+                Issue.record("Expected a data corruption error, received \(error)")
+                return
+            }
+            #expect(context.codingPath.components == [.stringKey("child"), .stringKey("other")])
+            #expect(context.debugDescription == "Missing required field")
         }
     }
 #endif

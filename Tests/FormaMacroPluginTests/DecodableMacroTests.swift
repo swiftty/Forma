@@ -31,7 +31,7 @@ private func `single stored property`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: Int? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: Int.self, with: &context)
@@ -39,7 +39,7 @@ private func `single stored property`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -75,7 +75,7 @@ private func `multiple stored properties`() {
                     var _$id: Int? = nil
                     var _$name: String? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .id:
                             _$id = try container.decodeField(field, as: Int.self, with: &context)
@@ -85,8 +85,8 @@ private func `multiple stored properties`() {
                             try container.skipField(field)
                         }
                     }
-                    self.id = try _$id.orDataCorrupted()
-                    self.name = try _$name.orDataCorrupted()
+                    self.id = try _$id.orDataCorrupted(codingPath: container.codingPath(appending: .id))
+                    self.name = try _$name.orDataCorrupted(codingPath: container.codingPath(appending: .name))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -120,7 +120,7 @@ private func `snake cased coding keys`() {
                 ) throws(Forma::DecodingError) {
                     var _$userName: String? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .userName:
                             _$userName = try container.decodeField(field, as: String.self, with: &context)
@@ -128,7 +128,7 @@ private func `snake cased coding keys`() {
                             try container.skipField(field)
                         }
                     }
-                    self.userName = try _$userName.orDataCorrupted()
+                    self.userName = try _$userName.orDataCorrupted(codingPath: container.codingPath(appending: .userName))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -369,7 +369,7 @@ private func `nested structure`() {
                 ) throws(Forma::DecodingError) {
                     var _$child: Child? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .child:
                             _$child = try container.decodeField(field, as: Child.self, with: &context)
@@ -377,7 +377,7 @@ private func `nested structure`() {
                             try container.skipField(field)
                         }
                     }
-                    self.child = try _$child.orDataCorrupted()
+                    self.child = try _$child.orDataCorrupted(codingPath: container.codingPath(appending: .child))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -394,7 +394,7 @@ private func `nested structure`() {
                     var _$infered: _$FieldWitness._$infered? = nil
                     var _$other: _$otherType? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: _$valueType.self, with: &context)
@@ -406,9 +406,9 @@ private func `nested structure`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
-                    self.infered = try _$infered.orDataCorrupted()
-                    self.other = try _$other.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
+                    self.infered = try _$infered.orDataCorrupted(codingPath: container.codingPath(appending: .infered))
+                    self.other = try _$other.orDataCorrupted(codingPath: container.codingPath(appending: .other))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -436,7 +436,7 @@ private func `nested structure`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: _$valueType? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: _$valueType.self, with: &context)
@@ -444,7 +444,7 @@ private func `nested structure`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -496,7 +496,7 @@ private func `computed and static properties are ignored`() {
                     var _$value: Int? = nil
                     var _$observed: Int? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: Int.self, with: &context)
@@ -506,8 +506,8 @@ private func `computed and static properties are ignored`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
-                    self.observed = try _$observed.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
+                    self.observed = try _$observed.orDataCorrupted(codingPath: container.codingPath(appending: .observed))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -549,7 +549,7 @@ private func `existing CodingKeys is reused`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: Int? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: Int.self, with: &context)
@@ -557,7 +557,7 @@ private func `existing CodingKeys is reused`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
             }
             """,
@@ -618,7 +618,7 @@ private func `public structure gets a public initializer`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: Int? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: Int.self, with: &context)
@@ -626,7 +626,7 @@ private func `public structure gets a public initializer`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 @usableFromInline enum CodingKeys: String, CodingKey {
@@ -707,7 +707,7 @@ private func `properties without a type annotation infer their type`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: _$FieldWitness._$value? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: _$FieldWitness._$value.self, with: &context)
@@ -715,7 +715,7 @@ private func `properties without a type annotation infer their type`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -759,7 +759,7 @@ private func `public structure with inferred types uses usableFromInline helpers
                 ) throws(Forma::DecodingError) {
                     var _$value: _$FieldWitness._$value? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: _$FieldWitness._$value.self, with: &context)
@@ -767,7 +767,7 @@ private func `public structure with inferred types uses usableFromInline helpers
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 @usableFromInline enum CodingKeys: String, CodingKey {
@@ -847,7 +847,7 @@ private func `deferred property wrapper decodes the backing storage`() {
                 ) throws(Forma::DecodingError) {
                     var _$items: Deferred<[Int]?>? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .items:
                             _$items = try container.decodeField(field, as: Deferred<[Int]?>.self, with: &context)
@@ -888,7 +888,7 @@ private func `module qualified deferred property wrapper decodes the backing sto
                 ) throws(Forma::DecodingError) {
                     var _$items: Forma::Deferred<[Int]?>? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .items:
                             _$items = try container.decodeField(field, as: Forma::Deferred<[Int]?>.self, with: &context)

@@ -34,15 +34,72 @@ private struct DecodableObject: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: Key.self) { container throws(DecodingError) in
-            try container.decode(
-                to: DecodableObject.init,
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                    (.d, .decode([DecodableObject].self)),
-                ), )
+        var container = try decoder.container(keyedBy: Key.self)
+
+        var a: Int?
+        var b: String?
+        var d: [DecodableObject]?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b:
+                b = try container.decodeField(field, as: String.self)
+            case .d:
+                d = try container.decodeField(field, as: [DecodableObject].self)
+            case .c, .e, nil:
+                try container.skipField(field)
+            }
         }
+
+        self.init(a: try a.orDataCorrupted(), b: try b.orDataCorrupted(), d: try d.orDataCorrupted())
+    }
+}
+
+/// A nested object carrying a single integer under `.b`.
+private struct NestedBRecord: Decodable {
+    var b: Int
+
+    init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+        var container = try decoder.container(keyedBy: Key.self)
+
+        var b: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .b:
+                b = try container.decodeField(field, as: Int.self)
+            case .a, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+
+        self.b = try b.orDataCorrupted()
+    }
+}
+
+/// A nested object carrying `.a` and `.d`.
+private struct NestedADRecord: Decodable {
+    var a: Int
+    var d: [DecodableObject]
+
+    init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+        var container = try decoder.container(keyedBy: Key.self)
+
+        var a: Int?
+        var d: [DecodableObject]?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .d:
+                d = try container.decodeField(field, as: [DecodableObject].self)
+            case .b, .c, .e, nil:
+                try container.skipField(field)
+            }
+        }
+
+        self.a = try a.orDataCorrupted()
+        self.d = try d.orDataCorrupted()
     }
 }
 
@@ -198,14 +255,29 @@ private let testCases = [
     KeyedDecodingCase("multiple types") {
         let input = #"{"a": 1, "b": "text", "c": true, "d": 2.5}"#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String, c: Bool, d: Double) in (a, b, c, d) },
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                    (.c, .decode(Bool.self)),
-                    (.d, .decode(Double.self)),
-                ),
+            var a: Int?
+            var b: String?
+            var c: Bool?
+            var d: Double?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c:
+                    c = try container.decodeField(field, as: Bool.self)
+                case .d:
+                    d = try container.decodeField(field, as: Double.self)
+                case .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (
+                try a.orDataCorrupted(),
+                try b.orDataCorrupted(),
+                try c.orDataCorrupted(),
+                try d.orDataCorrupted(),
             )
         }
         #expect(result.0 == 1)
@@ -216,9 +288,16 @@ private let testCases = [
 
     KeyedDecodingCase("single type") {
         let result = try decodeKeyedValue(in: #"{"a": 42}"#) { container in
-            try container.decode(
-                to: { (a: Int) in a }, ((.a, .decode(Int.self))),
-            )
+            var a: Int?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == 42)
     },
@@ -226,15 +305,26 @@ private let testCases = [
     KeyedDecodingCase("results follow declared order, not JSON order") {
         let input = #"{"d": 4.5, "c": true, "b": "text", "a": 1}"#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String, c: Bool, d: Double) in "\(a)-\(b)-\(c)-\(d)" },
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                    (.c, .decode(Bool.self)),
-                    (.d, .decode(Double.self)),
-                ),
-            )
+            var a: Int?
+            var b: String?
+            var c: Bool?
+            var d: Double?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c:
+                    c = try container.decodeField(field, as: Bool.self)
+                case .d:
+                    d = try container.decodeField(field, as: Double.self)
+                case .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return
+                "\(try a.orDataCorrupted())-\(try b.orDataCorrupted())-\(try c.orDataCorrupted())-\(try d.orDataCorrupted())"
         }
         #expect(result == "1-text-true-4.5")
     },
@@ -249,13 +339,19 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String) in (a, b) },
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                ),
-            )
+            var a: Int?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted())
         }
         #expect(result.0 == 1)
         #expect(result.1 == "text")
@@ -270,14 +366,22 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: [Int], b: [String: Int], c: Int?) in (a, b, c) },
-                (
-                    (.a, .decode([Int].self)),
-                    (.b, .decode([String: Int].self)),
-                    (.c, .decode(Optional<Int>.self)),
-                ),
-            )
+            var a: [Int]?
+            var b: [String: Int]?
+            var c: Int??
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: [Int].self)
+                case .b:
+                    b = try container.decodeField(field, as: [String: Int].self)
+                case .c:
+                    c = try container.decodeField(field, as: Int?.self)
+                case .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted(), c ?? nil)
         }
         #expect(result.0 == [1, 2, 3])
         #expect(result.1 == ["x": 4, "y": 5])
@@ -287,18 +391,19 @@ private let testCases = [
     KeyedDecodingCase("nested keyed container") {
         let input = #"{"a": {"b": 7, "c": "ignored"}, "b": "outer"}"#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String) in (a, b) },
-                (
-                    (
-                        .a,
-                        .container(keyedBy: Key.self) { container throws(DecodingError) in
-                            try container.decode(to: { b in b }, ((.b, .decode(Int.self))))
-                        },
-                    ),
-                    (.b, .decode(String.self)),
-                ),
-            )
+            var a: NestedBRecord?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: NestedBRecord.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted().b, try b.orDataCorrupted())
         }
         #expect(result.0 == 7)
         #expect(result.1 == "outer")
@@ -306,9 +411,16 @@ private let testCases = [
 
     KeyedDecodingCase("JSONDecodable value") {
         let result = try decodeKeyedValue(in: #"{"a": -123}"#) { container in
-            try container.decode(
-                to: { (a: DecodableInt) in a }, ((.a, .decode(DecodableInt.self))),
-            )
+            var a: DecodableInt?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: DecodableInt.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == DecodableInt(value: -123))
     },
@@ -323,13 +435,19 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String) in (a, b) },
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                ),
-            )
+            var a: Int?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted())
         }
         #expect(result.0 == 1)
         #expect(result.1 == "text")
@@ -337,10 +455,16 @@ private let testCases = [
 
     KeyedDecodingCase("duplicate key keeps the last value") {
         let result = try decodeKeyedValue(in: #"{"a": 1, "a": 2}"#) { container in
-            try container.decode(
-                to: { (a: Int) in a },
-                (.a, .decode(Int.self)),
-            )
+            var a: Int?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == 2)
     },
@@ -350,10 +474,16 @@ private let testCases = [
     KeyedDecodingCase("DecodableObject") {
         let input = #"{"a": {"a": 1, "b": "text", "d": []}}"#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: DecodableObject) in a },
-                (.a, .decode(DecodableObject.self)),
-            )
+            var a: DecodableObject?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: DecodableObject.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == DecodableObject(a: 1, b: "text", d: []))
     },
@@ -378,10 +508,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: DecodableObject) in a },
-                (.a, .decode(DecodableObject.self)),
-            )
+            var a: DecodableObject?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: DecodableObject.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(
             result
@@ -411,10 +547,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (d: [DecodableObject]) in d },
-                (.d, .decode([DecodableObject].self)),
-            )
+            var d: [DecodableObject]?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .d:
+                    d = try container.decodeField(field, as: [DecodableObject].self)
+                case .a, .b, .c, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try d.orDataCorrupted()
         }
         #expect(
             result == [
@@ -441,10 +583,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (d: [String: DecodableObject]) in d },
-                (.d, .decode([String: DecodableObject].self)),
-            )
+            var d: [String: DecodableObject]?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .d:
+                    d = try container.decodeField(field, as: [String: DecodableObject].self)
+                case .a, .b, .c, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try d.orDataCorrupted()
         }
         #expect(
             result == [
@@ -465,13 +613,19 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: DecodableObject?, b: DecodableObject?) in (a, b) },
-                (
-                    (.a, .decode(Optional<DecodableObject>.self)),
-                    (.b, .decode(Optional<DecodableObject>.self)),
-                ),
-            )
+            var a: DecodableObject??
+            var b: DecodableObject??
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: DecodableObject?.self)
+                case .b:
+                    b = try container.decodeField(field, as: DecodableObject?.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (a ?? nil, b ?? nil)
         }
         #expect(result.0 == nil)
         #expect(result.1 == DecodableObject(a: 5, b: "value", d: []))
@@ -489,24 +643,20 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (nested: (a: Int, d: [DecodableObject]), b: String) in (nested.a, nested.d, b) },
-                (
-                    (
-                        .a,
-                        .container(keyedBy: Key.self) { container throws(DecodingError) in
-                            try container.decode(
-                                to: { (a: Int, d: [DecodableObject]) in (a, d) },
-                                (
-                                    (.a, .decode(Int.self)),
-                                    (.d, .decode([DecodableObject].self)),
-                                ),
-                            )
-                        },
-                    ),
-                    (.b, .decode(String.self)),
-                ),
-            )
+            var nested: NestedADRecord?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    nested = try container.decodeField(field, as: NestedADRecord.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            let record = try nested.orDataCorrupted()
+            return (record.a, record.d, try b.orDataCorrupted())
         }
         #expect(result.0 == 10)
         #expect(result.1 == [DecodableObject(a: 11, b: "deep", d: [])])
@@ -525,10 +675,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: DecodableObject) in a },
-                (.a, .decode(DecodableObject.self)),
-            )
+            var a: DecodableObject?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: DecodableObject.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(
             result
@@ -544,15 +700,33 @@ private let testCases = [
     KeyedDecodingCase("primitive types") {
         let input = #"{"a": 1, "b": -2, "c": 3, "d": 1.5, "e": true}"#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int8, b: Int16, c: UInt8, d: Float16, e: Bool) in (a, b, c, d, e) },
-                (
-                    (.a, .decode(Int8.self)),
-                    (.b, .decode(Int16.self)),
-                    (.c, .decode(UInt8.self)),
-                    (.d, .decode(Float16.self)),
-                    (.e, .decode(Bool.self)),
-                ),
+            var a: Int8?
+            var b: Int16?
+            var c: UInt8?
+            var d: Float16?
+            var e: Bool?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int8.self)
+                case .b:
+                    b = try container.decodeField(field, as: Int16.self)
+                case .c:
+                    c = try container.decodeField(field, as: UInt8.self)
+                case .d:
+                    d = try container.decodeField(field, as: Float16.self)
+                case .e:
+                    e = try container.decodeField(field, as: Bool.self)
+                case nil:
+                    try container.skipField(field)
+                }
+            }
+            return (
+                try a.orDataCorrupted(),
+                try b.orDataCorrupted(),
+                try c.orDataCorrupted(),
+                try d.orDataCorrupted(),
+                try e.orDataCorrupted(),
             )
         }
         #expect(result.0 == 1)
@@ -564,10 +738,16 @@ private let testCases = [
 
     KeyedDecodingCase("KeyValuePairs") {
         let result = try decodeKeyedValue(in: #"{"a": {"x": 1, "y": 2}}"#) { container in
-            try container.decode(
-                to: { a in a },
-                (.a, .decode(KeyValuePairs<String, Int>.self)),
-            )
+            var a: KeyValuePairs<String, Int>?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: KeyValuePairs<String, Int>.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result.map(\.0) == ["x", "y"])
         #expect(result.map(\.1) == [1, 2])
@@ -575,10 +755,16 @@ private let testCases = [
 
     KeyedDecodingCase("InlineArray") {
         let result = try decodeKeyedValue(in: #"{"a": [1, 2, 3]}"#) { container in
-            try container.decode(
-                to: { (a: InlineArray<3, Int>) in a },
-                (.a, .decode(InlineArray<3, Int>.self)),
-            )
+            var a: InlineArray<3, Int>?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: InlineArray<3, Int>.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result.count == 3)
         #expect(result[0] == 1)
@@ -596,10 +782,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (d: InlineArray<2, DecodableObject>) in d },
-                (.d, .decode(InlineArray<2, DecodableObject>.self)),
-            )
+            var d: InlineArray<2, DecodableObject>?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .d:
+                    d = try container.decodeField(field, as: InlineArray<2, DecodableObject>.self)
+                case .a, .b, .c, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try d.orDataCorrupted()
         }
         #expect(result[0] == DecodableObject(a: 1, b: "one", d: []))
         #expect(
@@ -625,10 +817,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: [Int: DecodableObject]) in a },
-                (.a, .decode([Int: DecodableObject].self)),
-            )
+            var a: [Int: DecodableObject]?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: [Int: DecodableObject].self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(
             result == [
@@ -646,13 +844,19 @@ private let testCases = [
             keyedBy: IntKey.self,
             in: #"{"one": "one", "two": "two"}"#,
         ) { container in
-            try container.decode(
-                to: { (one: String, two: String) in (one, two) },
-                (
-                    (.one, .decode(String.self)),
-                    (.two, .decode(String.self)),
-                ),
-            )
+            var one: String?
+            var two: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .one:
+                    one = try container.decodeField(field, as: String.self)
+                case .two:
+                    two = try container.decodeField(field, as: String.self)
+                case nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try one.orDataCorrupted(), try two.orDataCorrupted())
         }
         #expect(result.0 == "one")
         #expect(result.1 == "two")
@@ -660,28 +864,35 @@ private let testCases = [
 
     KeyedDecodingCase("custom value decoder") {
         let result = try decodeKeyedValue(in: #"{"a": 21}"#) { container in
-            try container.decode(
-                to: { (a: Int) in a },
-                ((
-                    .a,
-                    .decode { decoder throws(DecodingError) in
-                        try decoder.decode(Int.self) * 2
-                    },
-                )),
-            )
+            var a: Int?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self) * 2
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == 42)
     },
 
     KeyedDecodingCase("escaped key names") {
         let result = try decodeKeyedValue(in: #"{"\u0061": 1, "\u0062": "text"}"#) { container in
-            try container.decode(
-                to: { (a: Int, b: String) in (a, b) },
-                (
-                    (.a, .decode(Int.self)),
-                    (.b, .decode(String.self)),
-                ),
-            )
+            var a: Int?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b:
+                    b = try container.decodeField(field, as: String.self)
+                case .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted())
         }
         #expect(result.0 == 1)
         #expect(result.1 == "text")
@@ -689,7 +900,10 @@ private let testCases = [
 
     KeyedDecodingCase("empty object") {
         let result = try decodeKeyedValue(in: "{}") { container in
-            try container.decode(to: { 42 }, ())
+            while let field = try container.nextField() {
+                try container.skipField(field)
+            }
+            return 42
         }
         #expect(result == 42)
     },
@@ -707,10 +921,16 @@ private let testCases = [
             }
             """#
         let result = try decodeKeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int) in a },
-                (.a, .decode(Int.self)),
-            )
+            var a: Int?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .a:
+                    a = try container.decodeField(field, as: Int.self)
+                case .b, .c, .d, .e, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try a.orDataCorrupted()
         }
         #expect(result == 1)
     },
@@ -722,13 +942,20 @@ private let testCases = [
         input: #"{"a": 1, "b": 2}"#,
         expecting: .typeMismatch(expected: "String"),
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int, b: String) in (a, b) },
-            (
-                (.a, .decode(Int.self)),
-                (.b, .decode(String.self)),
-            ),
-        )
+        var a: Int?
+        var b: String?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b:
+                b = try container.decodeField(field, as: String.self)
+            case .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
+        _ = try b.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -736,13 +963,20 @@ private let testCases = [
         input: #"{"a": 1 "b": 2}"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int, b: Int) in (a, b) },
-            (
-                (.a, .decode(Int.self)),
-                (.b, .decode(Int.self)),
-            ),
-        )
+        var a: Int?
+        var b: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b:
+                b = try container.decodeField(field, as: Int.self)
+            case .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
+        _ = try b.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -750,10 +984,16 @@ private let testCases = [
         input: #"{}"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            (.a, .decode(Int.self)),
-        )
+        var a: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -761,10 +1001,16 @@ private let testCases = [
         input: "[1, 2]",
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            (.a, .decode(Int.self)),
-        )
+        var a: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -772,10 +1018,16 @@ private let testCases = [
         input: #"{1: 2}"#,
         expecting: .typeMismatch(expected: "String"),
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            (.a, .decode(Int.self)),
-        )
+        var a: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: Int.self)
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -783,15 +1035,14 @@ private let testCases = [
         input: #"{"a": 1}"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            ((
-                .a,
-                .decode { _ throws(DecodingError) in
-                    throw .dataCorrupted(.init(codingPath: .init(), debugDescription: "custom failure"))
-                },
-            )),
-        )
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                throw DecodingError.dataCorrupted(.init(codingPath: .init(), debugDescription: "custom failure"))
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
     },
 
     keyedDecodingErrorCase(
@@ -799,10 +1050,16 @@ private let testCases = [
         input: #"{"a": [1, 2]}"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: InlineArray<3, Int>) in a },
-            (.a, .decode(InlineArray<3, Int>.self)),
-        )
+        var a: InlineArray<3, Int>?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: InlineArray<3, Int>.self)
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
     },
 
     keyedDecodingErrorCase(
@@ -810,10 +1067,16 @@ private let testCases = [
         input: #"{"a": [1, 2, 3, 4]}"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: InlineArray<3, Int>) in a },
-            (.a, .decode(InlineArray<3, Int>.self)),
-        )
+        var a: InlineArray<3, Int>?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: InlineArray<3, Int>.self)
+            case .b, .c, .d, .e, nil:
+                try container.skipField(field)
+            }
+        }
+        _ = try a.orDataCorrupted()
     },
 ]
 

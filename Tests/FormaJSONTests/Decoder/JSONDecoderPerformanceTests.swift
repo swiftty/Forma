@@ -18,17 +18,33 @@ private struct BenchmarkRecord: FormaCore::Decodable, Swift::Decodable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: BenchmarkRecord.init,
-                (
-                    (.id, .decode(Int.self)),
-                    (.name, .decode(String.self)),
-                    (.isActive, .decode(Bool.self)),
-                    (.score, .decode(Double.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var id: Int?
+        var name: String?
+        var isActive: Bool?
+        var score: Double?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .id:
+                id = try container.decodeField(field, as: Int.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case .isActive:
+                isActive = try container.decodeField(field, as: Bool.self)
+            case .score:
+                score = try container.decodeField(field, as: Double.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self.init(
+            id: try id.orDataCorrupted(),
+            name: try name.orDataCorrupted(),
+            isActive: try isActive.orDataCorrupted(),
+            score: try score.orDataCorrupted(),
+        )
     }
 
     private init(id: Int, name: String, isActive: Bool, score: Double) {

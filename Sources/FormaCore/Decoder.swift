@@ -289,10 +289,18 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
     /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
+    /// Returns the coding path of the value for `key`: this container's
+    /// `codingPath` with `key` appended.
+    ///
+    /// Use it to report errors for fields that were not decoded, such as
+    /// passing the path of a missing required field as the `codingPath`
+    /// of `Optional.orDataCorrupted(codingPath:debugDescription:)`.
+    func codingPath(appending key: Key) -> CodingPath
+
     /// Returns the next field in the source, or `nil` when the container is
     /// exhausted.
     @_lifetime(self: copy self)
-    mutating func nextField() -> KeyedDecodingField<Key>?
+    mutating func nextField() throws(DecodingError) -> KeyedDecodingField<Key>?
 
     /// Skips the value of `field` without decoding it.
     @_lifetime(self: copy self)
@@ -306,38 +314,15 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
         with context: inout Context,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Context
-
-    @_lifetime(self: copy self)
-    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
-        with context: inout Context,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
-    ) throws(DecodingError) -> U
-
-    @_lifetime(self: copy self)
-    mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U
-
-    /// Decodes the value at `key`, then decodes the rest of the container with
-    /// `body`.
-    ///
-    /// This is the building block for discriminated unions: the discriminator
-    /// decides which fields exist and how they are typed. The container passed
-    /// to `body` replays the remaining values, so fields may appear before the
-    /// discriminator in the source.
-    @_lifetime(self: copy self)
-    mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
-        with context: inout Context,
-        _ type: Discriminator.Type,
-        forKey key: Key,
-        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
-    ) throws(DecodingError) -> Result
-    where Discriminator.DecodingContext == Context
 }
 
 extension KeyedDecodingContainer where Self: ~Escapable {
+
+    @inlinable
+    @inline(always)
+    public func codingPath(appending key: Key) -> CodingPath {
+        codingPath.appending(.init(key: key))
+    }
 
     /// Decodes the value of `field` as `Value` for context-free types.
     @inlinable
@@ -367,117 +352,6 @@ extension KeyedDecodingContainer where Self: ~Escapable {
         try decodeField(field, as: type)
     }
 
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U {
-        var context: Void = ()
-        return try decode(with: &context, to: body, (repeat each props))
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<T: Decodable>(
-        _ type: T.Type,
-        forKey key: Key,
-    ) throws(DecodingError) -> T
-    where T.DecodingContext == Void {
-        try decode(to: { (value: T) in value }, (key, .decode(T.self)))
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<T: Decodable, Context: ~Copyable & ~Escapable>(
-        _ type: T.Type,
-        forKey key: Key,
-        with context: inout Context,
-    ) throws(DecodingError) -> T
-    where T.DecodingContext == Context {
-        try decode(with: &context, to: { (value: T) in value }, (key, .decode(T.self)))
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<Discriminator: Decodable, Result: ~Copyable>(
-        _ type: Discriminator.Type,
-        forKey key: Key,
-        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> Result,
-    ) throws(DecodingError) -> Result
-    where Discriminator.DecodingContext == Void {
-        var context: Void = ()
-        return try decode(with: &context, type, forKey: key) {
-            discriminator, payload, _ throws(DecodingError) in
-            try body(discriminator, &payload)
-        }
-    }
-
-    /// The default implementation reports that the container cannot replay
-    /// values. Formats whose source can be re-read override it.
-    @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
-        with context: inout Context,
-        _ type: Discriminator.Type,
-        forKey key: Key,
-        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
-    ) throws(DecodingError) -> Result
-    where Discriminator.DecodingContext == Context {
-        throw .dataCorrupted(
-            .init(
-                codingPath: codingPath,
-                debugDescription: "Discriminated decoding is not supported by \(Self.self).",
-            )
-        )
-    }
-}
-
-@inlinable
-@inline(always)
-func _isVoidType<T>(_ type: T.Type) -> Bool {
-    type is Void.Type
-}
-
-@inlinable
-@inline(always)
-func _packElementCount<T>(_ type: T.Type) -> Int {
-    1
-}
-
-/// A keyed decoding container that can decode one property at a time.
-///
-/// `AnyKeyedDecodingContainer` forwards ordinary pack decodes through this
-/// requirement instead of passing the whole pack across the existential
-/// boundary: a whole-pack call forces the runtime to look up the tuple
-/// metadata of the pack element and prevents the concrete implementation
-/// from being inlined, while a single-element call is a plain witness
-/// dispatch. A pack holding a single `Void` property is the macro's
-/// wildcard decoder and must keep going through the whole-pack method.
-@usableFromInline
-package protocol SingleElementKeyedDecodingContainer<Key>: KeyedDecodingContainer, ~Escapable {
-
-    @_lifetime(self: copy self)
-    mutating func decode<Value, Context: ~Copyable & ~Escapable>(
-        _ decoder: ContainerValueDecoder<Value, Context>,
-        forKey key: Key,
-        with context: inout Context,
-    ) throws(DecodingError) -> Value
-
-    /// Decodes every key in the object through a single `Void` decoder.
-    ///
-    /// This is the macro's wildcard decoder: the decoder inspects the coding
-    /// path to decide what to decode for each key. It is kept separate from
-    /// the pack method so a wildcard pack does not pay for the pack's tuple
-    /// metadata lookup across the existential boundary.
-    @_lifetime(self: copy self)
-    mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
-        with context: inout Context,
-        _ decoder: ContainerValueDecoder<Void, Context>,
-    ) throws(DecodingError)
 }
 
 /// A type-erased keyed decoding container.
@@ -490,19 +364,19 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     }
 
     @usableFromInline
-    var inner: any SingleElementKeyedDecodingContainer<Key> & ~Escapable
+    var inner: any KeyedDecodingContainer<Key> & ~Escapable
 
     @usableFromInline
     @_lifetime(copy container)
-    package init(_ container: consuming any SingleElementKeyedDecodingContainer<Key> & ~Escapable) {
+    package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
         self.inner = container
     }
 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func nextField() -> KeyedDecodingField<Key>? {
-        inner.nextField()
+    public mutating func nextField() throws(DecodingError) -> KeyedDecodingField<Key>? {
+        try inner.nextField()
     }
 
     @inlinable
@@ -524,72 +398,6 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         try inner.decodeField(field, as: type, with: &context)
     }
 
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
-        with context: inout Context,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
-    ) throws(DecodingError) -> U {
-        // A single `Void` property is the wildcard decoder: it consumes every
-        // key in the object, so it cannot be split into single-element calls.
-        var elementCount = 0
-        repeat elementCount += _packElementCount((each T).self)
-        var isWildcard = true
-        repeat isWildcard = isWildcard && _isVoidType((each T).self)
-        if elementCount == 1 && isWildcard {
-            // The single element's decoder is a `Void` decoder, but that is
-            // only known after the runtime check above. `ContainerValueDecoder`
-            // has the same layout for every value type, so the cast is safe.
-            repeat try inner.decodeWildcard(
-                with: &context,
-                unsafeBitCast((each props).value, to: ContainerValueDecoder<Void, Context>.self),
-            )
-            return body(repeat unsafeBitCast((), to: (each T).self))
-        }
-        return body(
-            repeat try inner.decode(
-                (each props).value,
-                forKey: (each props).key,
-                with: &context,
-            )
-        )
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<Value, Context: ~Copyable & ~Escapable>(
-        _ decoder: ContainerValueDecoder<Value, Context>,
-        forKey key: Key,
-        with context: inout Context,
-    ) throws(DecodingError) -> Value {
-        try inner.decode(decoder, forKey: key, with: &context)
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
-        with context: inout Context,
-        _ decoder: ContainerValueDecoder<Void, Context>,
-    ) throws(DecodingError) {
-        try inner.decodeWildcard(with: &context, decoder)
-    }
-
-    @inlinable
-    @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, Discriminator: Decodable, Result: ~Copyable>(
-        with context: inout Context,
-        _ type: Discriminator.Type,
-        forKey key: Key,
-        to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
-    ) throws(DecodingError) -> Result
-    where Discriminator.DecodingContext == Context {
-        try inner.decode(with: &context, type, forKey: key, to: body)
-    }
 }
 
 // MARK: - JSONUnkeyedDecodingContainer

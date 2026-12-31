@@ -18,15 +18,22 @@ private struct DataAndValue: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: DataKey.self) { container throws(DecodingError) in
-            try container.decode(
-                to: DataAndValue.init,
-                (
-                    (.payload, .decode(Data.self)),
-                    (.value, .decode(Int.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: DataKey.self)
+
+        var payload: Data?
+        var value: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .payload:
+                payload = try container.decodeField(field, as: Data.self)
+            case .value:
+                value = try container.decodeField(field, as: Int.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self = DataAndValue(payload: try payload.orDataCorrupted(), value: try value.orDataCorrupted())
     }
 }
 

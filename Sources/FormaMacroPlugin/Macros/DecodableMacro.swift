@@ -306,7 +306,7 @@ private extension DecodableMacro {
         }
 
         lines.append("    var container = try decoder.container(keyedBy: CodingKeys.self)")
-        lines.append("    while let field = container.nextField() {")
+        lines.append("    while let field = try container.nextField() {")
         lines.append("        switch field.key {")
         for property in properties {
             let reference = property.reference(typeAliasesProperties: typeAliasesProperties)
@@ -333,7 +333,7 @@ private extension DecodableMacro {
 
             case .some(false), .none:
                 lines.append(
-                    "    self.\(property.isDeferred ? property.backingName : property.name) = try \(property.storageName).orDataCorrupted()"
+                    "    self.\(property.isDeferred ? property.backingName : property.name) = try \(property.storageName).orDataCorrupted(codingPath: container.codingPath(appending: .\(property.name)))"
                 )
             }
         }

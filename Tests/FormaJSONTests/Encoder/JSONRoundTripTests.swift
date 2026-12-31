@@ -27,20 +27,33 @@ private struct RoundTripRecord: FormaCore::Encodable, FormaCore::Decodable, Equa
         from decoder: inout some FormaCore::Decoder & ~Escapable,
         context: inout Void,
     ) throws(FormaCore::DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(FormaCore::DecodingError) in
-            try container.decode(
-                to: {
-                    (id: Int, name: String, isActive: Bool, score: Double) in
-                    RoundTripRecord(id: id, name: name, isActive: isActive, score: score)
-                },
-                (
-                    (.id, .decode(Int.self)),
-                    (.name, .decode(String.self)),
-                    (.isActive, .decode(Bool.self)),
-                    (.score, .decode(Double.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var id: Int?
+        var name: String?
+        var isActive: Bool?
+        var score: Double?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .id:
+                id = try container.decodeField(field, as: Int.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case .isActive:
+                isActive = try container.decodeField(field, as: Bool.self)
+            case .score:
+                score = try container.decodeField(field, as: Double.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self.init(
+            id: try id.orDataCorrupted(),
+            name: try name.orDataCorrupted(),
+            isActive: try isActive.orDataCorrupted(),
+            score: try score.orDataCorrupted(),
+        )
     }
 
     func encode(

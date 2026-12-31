@@ -15,9 +15,19 @@ private struct CodingPathInner: Decodable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
-            try container.decode(to: CodingPathInner.init, ((.b, .decode(Int.self))))
+        var container = try decoder.container(keyedBy: CodingPathKey.self)
+
+        var b: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .b:
+                b = try container.decodeField(field, as: Int.self)
+            case .a, nil:
+                try container.skipField(field)
+            }
         }
+
+        self = CodingPathInner(b: try b.orDataCorrupted())
     }
 }
 
@@ -29,9 +39,19 @@ private struct CodingPathOuter: Decodable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingPathKey.self) { container throws(DecodingError) in
-            try container.decode(to: CodingPathOuter.init, ((.a, .decode(CodingPathInner.self))))
+        var container = try decoder.container(keyedBy: CodingPathKey.self)
+
+        var a: CodingPathInner?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: CodingPathInner.self)
+            case .b, nil:
+                try container.skipField(field)
+            }
         }
+
+        self = CodingPathOuter(a: try a.orDataCorrupted())
     }
 }
 

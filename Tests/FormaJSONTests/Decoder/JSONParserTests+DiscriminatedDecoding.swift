@@ -18,15 +18,22 @@ private struct Meta: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) -> Meta in
-            try container.decode(
-                to: { (tag: String, count: Int) in Meta(tag: tag, count: count) },
-                (
-                    (.tag, .decode(String.self)),
-                    (.count, .decode(Int.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var tag: String?
+        var count: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .tag:
+                tag = try container.decodeField(field, as: String.self)
+            case .count:
+                count = try container.decodeField(field, as: Int.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self = Meta(tag: try tag.orDataCorrupted(), count: try count.orDataCorrupted())
     }
 }
 
@@ -56,52 +63,60 @@ private enum Shape: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) -> Shape in
-            try container.decode(String.self, forKey: .type) {
-                type, payload throws(DecodingError) -> Shape in
-                switch type {
-                case "circle":
-                    return .circle(radius: try payload.decode(Double.self, forKey: .radius))
+        var type: String?
+        var radius: Double?
+        var width: Double?
+        var height: Double?
+        var name: String?
+        var nickname: String?
+        var meta: Meta?
+        var value: Int?
 
-                case "rectangle":
-                    let (width, height) = try payload.decode(
-                        to: { (width: Double, height: Double) in (width, height) },
-                        (
-                            (.width, .decode(Double.self)),
-                            (.height, .decode(Double.self)),
-                        ),
-                    )
-                    return .rectangle(width: width, height: height)
+        var container = try decoder.container(keyedBy: CodingKeys.self)
 
-                case "user":
-                    let (name, nickname) = try payload.decode(
-                        to: { (name: String, nickname: String?) in (name, nickname) },
-                        (
-                            (.name, .decode(String.self)),
-                            (.nickname, .decode(Optional<String>.self)),
-                        ),
-                    )
-                    return .user(name: name, nickname: nickname)
-
-                case "item":
-                    let (meta, value) = try payload.decode(
-                        to: { (meta: Meta, value: Int) in (meta, value) },
-                        (
-                            (.meta, .decode(Meta.self)),
-                            (.value, .decode(Int.self)),
-                        ),
-                    )
-                    return .item(meta: meta, value: value)
-
-                default:
-                    throw .dataCorrupted(
-                        .init(
-                            codingPath: payload.codingPath.appending(.stringKey(CodingKeys.type.stringValue)),
-                            debugDescription: "Unknown shape type \(type)",
-                        )
-                    )
-                }
+        while let field = try container.nextField() {
+            switch field.key {
+            case .type:
+                type = try container.decodeField(field, as: String.self)
+            case .radius:
+                radius = try container.decodeField(field, as: Double.self)
+            case .width:
+                width = try container.decodeField(field, as: Double.self)
+            case .height:
+                height = try container.decodeField(field, as: Double.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case .nickname:
+                nickname = try container.decodeField(field, as: String?.self)
+            case .meta:
+                meta = try container.decodeField(field, as: Meta.self)
+            case .value:
+                value = try container.decodeField(field, as: Int.self)
+            case nil:
+                try container.skipField(field)
             }
+        }
+
+        switch try type.orDataCorrupted() {
+        case "circle":
+            self = .circle(radius: try radius.orDataCorrupted())
+
+        case "rectangle":
+            self = .rectangle(width: try width.orDataCorrupted(), height: try height.orDataCorrupted())
+
+        case "user":
+            self = .user(name: try name.orDataCorrupted(), nickname: nickname)
+
+        case "item":
+            self = .item(meta: try meta.orDataCorrupted(), value: try value.orDataCorrupted())
+
+        case let other:
+            throw .dataCorrupted(
+                .init(
+                    codingPath: container.codingPath.appending(.stringKey(CodingKeys.type.stringValue)),
+                    debugDescription: "Unknown shape type \(other)",
+                )
+            )
         }
     }
 }
@@ -124,45 +139,52 @@ private enum EnumShape: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) {
-            container throws(DecodingError) -> EnumShape in
-            try container.decode(ShapeType.self, forKey: .type) {
-                type, payload throws(DecodingError) -> EnumShape in
-                switch type {
-                case .circle:
-                    return .circle(radius: try payload.decode(Double.self, forKey: .radius))
+        var type: ShapeType?
+        var radius: Double?
+        var width: Double?
+        var height: Double?
+        var name: String?
+        var nickname: String?
+        var meta: Meta?
+        var value: Int?
 
-                case .rectangle:
-                    let (width, height) = try payload.decode(
-                        to: { (width: Double, height: Double) in (width, height) },
-                        (
-                            (.width, .decode(Double.self)),
-                            (.height, .decode(Double.self)),
-                        ),
-                    )
-                    return .rectangle(width: width, height: height)
+        var container = try decoder.container(keyedBy: CodingKeys.self)
 
-                case .user:
-                    let (name, nickname) = try payload.decode(
-                        to: { (name: String, nickname: String?) in (name, nickname) },
-                        (
-                            (.name, .decode(String.self)),
-                            (.nickname, .decode(Optional<String>.self)),
-                        ),
-                    )
-                    return .user(name: name, nickname: nickname)
-
-                case .item:
-                    let (meta, value) = try payload.decode(
-                        to: { (meta: Meta, value: Int) in (meta, value) },
-                        (
-                            (.meta, .decode(Meta.self)),
-                            (.value, .decode(Int.self)),
-                        ),
-                    )
-                    return .item(meta: meta, value: value)
-                }
+        while let field = try container.nextField() {
+            switch field.key {
+            case .type:
+                type = try container.decodeField(field, as: ShapeType.self)
+            case .radius:
+                radius = try container.decodeField(field, as: Double.self)
+            case .width:
+                width = try container.decodeField(field, as: Double.self)
+            case .height:
+                height = try container.decodeField(field, as: Double.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case .nickname:
+                nickname = try container.decodeField(field, as: String?.self)
+            case .meta:
+                meta = try container.decodeField(field, as: Meta.self)
+            case .value:
+                value = try container.decodeField(field, as: Int.self)
+            case nil:
+                try container.skipField(field)
             }
+        }
+
+        switch try type.orDataCorrupted() {
+        case .circle:
+            self = .circle(radius: try radius.orDataCorrupted())
+
+        case .rectangle:
+            self = .rectangle(width: try width.orDataCorrupted(), height: try height.orDataCorrupted())
+
+        case .user:
+            self = .user(name: try name.orDataCorrupted(), nickname: nickname)
+
+        case .item:
+            self = .item(meta: try meta.orDataCorrupted(), value: try value.orDataCorrupted())
         }
     }
 }
@@ -176,20 +198,33 @@ private enum SnakeShape: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) {
-            container throws(DecodingError) -> SnakeShape in
-            try container.decode(String.self, forKey: .shapeType) {
-                type, payload throws(DecodingError) -> SnakeShape in
-                guard type == "circle" else {
-                    throw .dataCorrupted(
-                        .init(
-                            codingPath: .init(components: [.stringKey(CodingKeys.shapeType.stringValue)]),
-                            debugDescription: "Unknown shape type \(type)",
-                        )
-                    )
-                }
-                return .circle(radius: try payload.decode(Double.self, forKey: .radius))
+        var type: String?
+        var radius: Double?
+
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        while let field = try container.nextField() {
+            switch field.key {
+            case .shapeType:
+                type = try container.decodeField(field, as: String.self)
+            case .radius:
+                radius = try container.decodeField(field, as: Double.self)
+            case nil:
+                try container.skipField(field)
             }
+        }
+
+        switch try type.orDataCorrupted() {
+        case "circle":
+            self = .circle(radius: try radius.orDataCorrupted())
+
+        case let other:
+            throw .dataCorrupted(
+                .init(
+                    codingPath: container.codingPath.appending(.stringKey(CodingKeys.shapeType.stringValue)),
+                    debugDescription: "Unknown shape type \(other)",
+                )
+            )
         }
     }
 }

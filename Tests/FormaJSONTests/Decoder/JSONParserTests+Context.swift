@@ -54,17 +54,29 @@ private struct ContextualPair: Decodable, Equatable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout ScaleContext,
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
-            try container.decode(
-                with: &context,
-                to: ContextualPair.init,
-                (
-                    (.a, .decode(ContextualInt.self)),
-                    (.b, .decode(ContextualInt.self)),
-                    (.c, .decode(Int.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: ContextKey.self)
+
+        var a: ContextualInt?
+        var b: ContextualInt?
+        var c: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                a = try container.decodeField(field, as: ContextualInt.self, with: &context)
+            case .b:
+                b = try container.decodeField(field, as: ContextualInt.self, with: &context)
+            case .c:
+                c = try container.decodeField(field, as: Int.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self = ContextualPair(
+            a: try a.orDataCorrupted(),
+            b: try b.orDataCorrupted(),
+            c: try c.orDataCorrupted(),
+        )
     }
 }
 
@@ -126,21 +138,19 @@ private struct CustomContextualValue: Decodable, Equatable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout ScaleContext,
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
-            try container.decode(
-                with: &context,
-                to: { (value: Int) in CustomContextualValue(value: value) },
-                ((
-                    .a,
-                    .decode {
-                        (decoder: inout any Decoder & ~Escapable, context: inout ScaleContext) throws(DecodingError)
-                            -> Int in
-                        let value = try decoder.decode(Int.self)
-                        return value * (context.factor + 100)
-                    },
-                )),
-            )
+        var container = try decoder.container(keyedBy: ContextKey.self)
+
+        var value: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                value = try container.decodeField(field, as: Int.self) * (context.factor + 100)
+            case .b, .c, nil:
+                try container.skipField(field)
+            }
         }
+
+        self = CustomContextualValue(value: try value.orDataCorrupted())
     }
 }
 
@@ -183,13 +193,19 @@ private struct NonEscapableContextual: Decodable, Equatable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout BorrowedContext,
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: ContextKey.self) { container throws(DecodingError) in
-            try container.decode(
-                with: &context,
-                to: NonEscapableContextual.init(leaf:),
-                ((.a, .decode(NonEscapableLeaf.self))),
-            )
+        var container = try decoder.container(keyedBy: ContextKey.self)
+
+        var leaf: NonEscapableLeaf?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .a:
+                leaf = try container.decodeField(field, as: NonEscapableLeaf.self, with: &context)
+            case .b, .c, nil:
+                try container.skipField(field)
+            }
         }
+
+        self = NonEscapableContextual(leaf: try leaf.orDataCorrupted())
     }
 }
 

@@ -19,17 +19,23 @@ private struct Node: Decodable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void,
     ) throws(DecodingError) {
-        let decoded = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: { (value: Int, children: Deferred<[Node]>?) in (value, children) },
-                (
-                    (.value, .decode(Int.self)),
-                    (._children, .decode(Deferred<[Node]>?.self)),
-                ),
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var value: Int?
+        var children: Deferred<[Node]>??
+        while let field = try container.nextField() {
+            switch field.key {
+            case .value:
+                value = try container.decodeField(field, as: Int.self)
+            case ._children:
+                children = try container.decodeField(field, as: Deferred<[Node]>?.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
-        self.value = decoded.0
-        self._children = decoded.1
+
+        self.value = try value.orDataCorrupted()
+        self._children = children ?? nil
     }
 }
 
@@ -52,10 +58,19 @@ private struct DeferredHolder: Decodable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void,
     ) throws(DecodingError) {
-        let value = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(Deferred<Int>.self, forKey: .value)
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var value: Deferred<Int>?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .value:
+                value = try container.decodeField(field, as: Deferred<Int>.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
-        self.value = value
+
+        self.value = try value.orDataCorrupted()
     }
 }
 

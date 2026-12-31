@@ -32,6 +32,27 @@ private struct DynamicKey: CodingKey {
     }
 }
 
+/// A nested object carrying a single integer under `.innerValue` or `.inner`.
+private struct NestedIntRecord: Decodable {
+    var value: Int
+
+    init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+        var container = try decoder.container(keyedBy: StrategyKey.self)
+
+        var value: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .innerValue, .inner:
+                value = try container.decodeField(field, as: Int.self)
+            case .oneTwoThree, .single, .alreadyCamel, .oneTwo, .outerValue, .outer, nil:
+                try container.skipField(field)
+            }
+        }
+
+        self.value = try value.orDataCorrupted()
+    }
+}
+
 private func decodeKeyedValue<Key: CodingKey, T>(
     keyedBy type: Key.Type,
     in input: String,
@@ -106,10 +127,16 @@ private func `useDefaultKeys keeps snake case keys unchanged`() {
             in: #"{"one_two_three": 1}"#,
             options: options,
         ) { container in
-            try container.decode(
-                to: { (oneTwoThree: Int) in oneTwoThree },
-                (.oneTwoThree, .decode(Int.self)),
-            )
+            var oneTwoThree: Int?
+            while let field = try container.nextField() {
+                switch field.key {
+                case .oneTwoThree:
+                    oneTwoThree = try container.decodeField(field, as: Int.self)
+                case .single, .alreadyCamel, .oneTwo, .outerValue, .innerValue, .outer, .inner, nil:
+                    try container.skipField(field)
+                }
+            }
+            return try oneTwoThree.orDataCorrupted()
         }
     }
 }
@@ -123,10 +150,16 @@ private func `useDefaultKeys decodes keys as written`() throws {
         in: #"{"oneTwoThree": 1}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (oneTwoThree: Int) in oneTwoThree },
-            (.oneTwoThree, .decode(Int.self)),
-        )
+        var oneTwoThree: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .oneTwoThree:
+                oneTwoThree = try container.decodeField(field, as: Int.self)
+            case .single, .alreadyCamel, .oneTwo, .outerValue, .innerValue, .outer, .inner, nil:
+                try container.skipField(field)
+            }
+        }
+        return try oneTwoThree.orDataCorrupted()
     }
 
     #expect(result == 1)
@@ -143,16 +176,22 @@ private func `convertFromSnakeCase converts keys to camel case`() throws {
         in: #"{"one_two_three": 1, "single": 2, "alreadyCamel": 3}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (oneTwoThree: Int, single: Int, alreadyCamel: Int) in
-                (oneTwoThree, single, alreadyCamel)
-            },
-            (
-                (.oneTwoThree, .decode(Int.self)),
-                (.single, .decode(Int.self)),
-                (.alreadyCamel, .decode(Int.self)),
-            ),
-        )
+        var oneTwoThree: Int?
+        var single: Int?
+        var alreadyCamel: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .oneTwoThree:
+                oneTwoThree = try container.decodeField(field, as: Int.self)
+            case .single:
+                single = try container.decodeField(field, as: Int.self)
+            case .alreadyCamel:
+                alreadyCamel = try container.decodeField(field, as: Int.self)
+            case .oneTwo, .outerValue, .innerValue, .outer, .inner, nil:
+                try container.skipField(field)
+            }
+        }
+        return (try oneTwoThree.orDataCorrupted(), try single.orDataCorrupted(), try alreadyCamel.orDataCorrupted())
     }
 
     #expect(result.0 == 1)
@@ -169,13 +208,19 @@ private func `convertFromSnakeCase preserves leading and trailing underscores`()
         in: #"{"_private_value_": 1, "__meta_data__": 2}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (privateValue: Int, metaValue: Int) in (privateValue, metaValue) },
-            (
-                (DynamicKey("_privateValue_"), .decode(Int.self)),
-                (DynamicKey("__metaData__"), .decode(Int.self)),
-            ),
-        )
+        var privateValue: Int?
+        var metaValue: Int?
+        while let field = try container.nextField() {
+            switch field.key?.stringValue {
+            case "_privateValue_":
+                privateValue = try container.decodeField(field, as: Int.self)
+            case "__metaData__":
+                metaValue = try container.decodeField(field, as: Int.self)
+            default:
+                try container.skipField(field)
+            }
+        }
+        return (try privateValue.orDataCorrupted(), try metaValue.orDataCorrupted())
     }
 
     #expect(result.0 == 1)
@@ -191,18 +236,16 @@ private func `convertFromSnakeCase applies at every nesting level`() throws {
         in: #"{"outer_value": {"inner_value": 7}}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (outerValue: Int) in outerValue },
-            (
-                .outerValue,
-                .container(keyedBy: StrategyKey.self) { container throws(DecodingError) in
-                    try container.decode(
-                        to: { (innerValue: Int) in innerValue },
-                        (.innerValue, .decode(Int.self)),
-                    )
-                },
-            ),
-        )
+        var outerValue: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .outerValue:
+                outerValue = try container.decodeField(field, as: NestedIntRecord.self).value
+            case .oneTwoThree, .single, .alreadyCamel, .oneTwo, .innerValue, .outer, .inner, nil:
+                try container.skipField(field)
+            }
+        }
+        return try outerValue.orDataCorrupted()
     }
 
     #expect(result == 7)
@@ -217,10 +260,16 @@ private func `convertFromSnakeCase keeps the last value for keys that collide`()
         in: #"{"one_two": 1, "oneTwo": 2}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (oneTwo: Int) in oneTwo },
-            (.oneTwo, .decode(Int.self)),
-        )
+        var oneTwo: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .oneTwo:
+                oneTwo = try container.decodeField(field, as: Int.self)
+            case .oneTwoThree, .single, .alreadyCamel, .outerValue, .innerValue, .outer, .inner, nil:
+                try container.skipField(field)
+            }
+        }
+        return try oneTwo.orDataCorrupted()
     }
 
     #expect(result == 2)
@@ -264,18 +313,16 @@ private func `custom strategy receives the full coding path`() throws {
         in: #"{"OUTER": {"INNER": 1}}"#,
         options: options,
     ) { container in
-        try container.decode(
-            to: { (outer: Int) in outer },
-            (
-                .outer,
-                .container(keyedBy: StrategyKey.self) { container throws(DecodingError) in
-                    try container.decode(
-                        to: { (inner: Int) in inner },
-                        (.inner, .decode(Int.self)),
-                    )
-                },
-            ),
-        )
+        var outer: Int?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .outer:
+                outer = try container.decodeField(field, as: NestedIntRecord.self).value
+            case .oneTwoThree, .single, .alreadyCamel, .oneTwo, .outerValue, .innerValue, .inner, nil:
+                try container.skipField(field)
+            }
+        }
+        return try outer.orDataCorrupted()
     }
 
     #expect(result == 1)

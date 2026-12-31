@@ -31,7 +31,7 @@ private func `single stored property`() {
                 ) throws(Forma::DecodingError) {
                     var _$value: Int? = nil
                     var container = try decoder.container(keyedBy: CodingKeys.self)
-                    while let field = container.nextField() {
+                    while let field = try container.nextField() {
                         switch field.key {
                         case .value:
                             _$value = try container.decodeField(field, as: Int.self, with: &context)
@@ -39,7 +39,7 @@ private func `single stored property`() {
                             try container.skipField(field)
                         }
                     }
-                    self.value = try _$value.orDataCorrupted()
+                    self.value = try _$value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
                 }
 
                 private enum CodingKeys: String, CodingKey {

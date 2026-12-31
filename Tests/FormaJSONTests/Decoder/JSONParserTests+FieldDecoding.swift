@@ -33,7 +33,7 @@ private struct FieldRecord: Decodable, Equatable {
         var name: String?
         var age: Int?
         var nickname: String??
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .name:
                 name = try container.decodeField(field, as: String.self)
@@ -64,7 +64,7 @@ private struct NumericRecord: Decodable, Equatable {
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
         var container = try decoder.container(keyedBy: NumericKey.self)
         var one: Int?
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .one:
                 one = try container.decodeField(field, as: Int.self)
@@ -94,7 +94,7 @@ private struct SnakeRecord: Decodable, Equatable {
         var container = try decoder.container(keyedBy: SnakeKey.self)
         var userName: String?
         var child: FieldRecord?
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .userName:
                 userName = try container.decodeField(field, as: String.self)
@@ -129,7 +129,7 @@ private struct ContextualFieldRecord: Decodable, Equatable {
         var container = try decoder.container(keyedBy: FieldKey.self)
         var first: Int?
         var second: Int?
-        while let field = container.nextField() {
+        while let field = try container.nextField() {
             switch field.key {
             case .name:
                 let value = try container.decodeField(field, as: Int.self)
@@ -161,22 +161,25 @@ private enum FieldShape: Decodable, Equatable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
+        var type: ShapeKind?
+        var radius: Double?
+
         var container = try decoder.container(keyedBy: CodingKeys.self)
-        self = try container.decode(ShapeKind.self, forKey: .type) {
-            type, payload throws(DecodingError) -> FieldShape in
-            switch type {
-            case .circle:
-                var radius: Double?
-                while let field = payload.nextField() {
-                    switch field.key {
-                    case .radius:
-                        radius = try payload.decodeField(field, as: Double.self)
-                    case .type, nil:
-                        try payload.skipField(field)
-                    }
-                }
-                return .circle(radius: try radius.orDataCorrupted())
+
+        while let field = try container.nextField() {
+            switch field.key {
+            case .type:
+                type = try container.decodeField(field, as: ShapeKind.self)
+            case .radius:
+                radius = try container.decodeField(field, as: Double.self)
+            case nil:
+                try container.skipField(field)
             }
+        }
+
+        switch try type.orDataCorrupted() {
+        case .circle:
+            self = .circle(radius: try radius.orDataCorrupted())
         }
     }
 }
@@ -327,7 +330,7 @@ private func `field loop mutates context across fields`() throws {
 }
 
 @Test
-private func `field loop works in discriminated payloads`() throws {
+private func `field loop decodes a discriminator after its payload fields`() throws {
     #expect(
         try JSONDecoder().decode(
             FieldShape.self,
