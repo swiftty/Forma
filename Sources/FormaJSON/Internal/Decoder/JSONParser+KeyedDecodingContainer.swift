@@ -18,7 +18,7 @@ extension JSONParser {
 }
 
 @usableFromInline
-struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingContainer, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -29,10 +29,287 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
     @usableFromInline
     var session: JSONParser.Session
 
+    /// Value ranges indexed by the first single-element decode.
+    ///
+    /// The whole-pack method below walks the object once and decodes values
+    /// as it goes. Single-element decodes instead record every value's byte
+    /// range first, then decode from the recorded range, so each property
+    /// only pays for parsing its own value.
+    /// Converted key bytes concatenated in one array, with one entry per
+    /// buffered value.
+    ///
+    /// Keeping the bytes avoids materializing a `String` (and an
+    /// `AnyCodingKey`) for every key in the object.
+    @usableFromInline
+    var bufferedKeyBytes: [UInt8]?
+
+    @usableFromInline
+    var bufferedEntries: [(offset: Int, count: Int, intValue: Int?, range: Range<Cursor>)]?
+
+    @usableFromInline
+    var bufferedEnd: Cursor?
+
+    /// The type-erased decoder used by single-element decodes.
+    ///
+    /// Created lazily and shared across properties, so decoding a value
+    /// goes through the existential overload of `ContainerValueDecoder`
+    /// instead of boxing a fresh `JSONParser` into an existential (and
+    /// casting it back) for every property.
+    @usableFromInline
+    var bufferedDecoder: (any Decoder & ~Escapable)?
+
     @usableFromInline
     @_lifetime(immortal)
     init(session: consuming JSONParser.Session) {
         self.session = session
+        self.bufferedKeyBytes = nil
+        self.bufferedEntries = nil
+        self.bufferedEnd = nil
+        self.bufferedDecoder = nil
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decode<Value, Context: ~Copyable & ~Escapable>(
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value {
+        if bufferedEntries == nil {
+            try bufferValues()
+        }
+        return try _decodeBufferedValue(key, decoder, &context)
+    }
+
+    /// Records the byte range of every value in the object, leaving the
+    /// reader at the closing brace.
+    ///
+    /// Entries stay in an array: an object usually has only a few keys, so
+    /// a linear lookup beats hashing every key twice.
+    @usableFromInline
+    @_lifetime(self: copy self)
+    mutating func bufferValues() throws(DecodingError) {
+        let session = self.session
+        var reader = session.reader.pointee
+        defer { session.reader.pointee = reader }
+
+        var keyBytes: [UInt8] = []
+        var entries: [(offset: Int, count: Int, intValue: Int?, range: Range<Cursor>)] = []
+        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
+        let usesDefaultKeys: Bool
+        let usesSnakeCase: Bool
+        switch keyDecodingStrategy {
+        case .useDefaultKeys:
+            usesDefaultKeys = true
+            usesSnakeCase = false
+        case .convertFromSnakeCase:
+            usesDefaultKeys = false
+            usesSnakeCase = true
+        case .custom:
+            usesDefaultKeys = false
+            usesSnakeCase = false
+        }
+        let rawKeyCapacity = 128
+        var isInitial = true
+        try withUnsafeTemporaryAllocation(
+            byteCount: rawKeyCapacity,
+            alignment: 1,
+        ) { rawKeyBuffer throws(DecodingError) -> Void in
+            while try reader.expectDictionaryInfix(initial: isInitial)
+                >> .dataCorrupted(codingPath: session.codingPath)
+            {
+                defer { isInitial = false }
+
+                // Fast path: decode the key into a stack buffer and copy
+                // the bytes into the entry store, without materializing a
+                // `String` or going through `parseStringOrIdentifierRange()`.
+                if usesDefaultKeys || usesSnakeCase {
+                    let keyStart = reader.cursor
+                    if let count = reader.parseKeyBytes(into: rawKeyBuffer) {
+                        let finalCount =
+                            usesSnakeCase
+                            ? lowerCamelCaseBytes(in: rawKeyBuffer, count: count)
+                            : count
+                        if let finalCount {
+                            try reader.expectDictionaryKeySeparator()
+                                >> .dataCorrupted(codingPath: session.codingPath)
+                            let valueStart = reader.cursor
+                            try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                            let bytes = rawKeyBuffer[0..<finalCount].bindMemory(to: UInt8.self)
+                            entries.append((
+                                offset: keyBytes.count,
+                                count: finalCount,
+                                intValue: _parseIntValue(bytes),
+                                range: valueStart..<reader.cursor,
+                            ))
+                            keyBytes.append(contentsOf: bytes)
+                            continue
+                        }
+                    }
+                    reader.cursor = keyStart
+                }
+
+                let keyToken =
+                    try reader.parseStringOrIdentifierRange()
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+                let stringKey =
+                    try reader.source.string(of: keyToken)
+                    >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+                let hintKey: AnyCodingKey
+                switch keyDecodingStrategy {
+                case .useDefaultKeys:
+                    hintKey = AnyCodingKey(stringValue: stringKey)
+
+                case .convertFromSnakeCase:
+                    hintKey = AnyCodingKey(stringValue: stringKey.lowerCamelCaseFromSnakeCase())
+
+                case .custom(let converter):
+                    hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
+                }
+
+                try reader.expectDictionaryKeySeparator()
+                    >> .dataCorrupted(codingPath: session.codingPath)
+
+                let valueStart = reader.cursor
+                try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+                if hintKey.convert(to: Key.self) != nil {
+                    let bytes = Array(hintKey.stringValue.utf8)
+                    entries.append((
+                        offset: keyBytes.count,
+                        count: bytes.count,
+                        intValue: hintKey.intValue,
+                        range: valueStart..<reader.cursor,
+                    ))
+                    keyBytes.append(contentsOf: bytes)
+                }
+            }
+        }
+        bufferedKeyBytes = keyBytes
+        bufferedEntries = entries
+        bufferedEnd = reader.cursor
+    }
+
+    @usableFromInline
+    mutating func _decodeBufferedValue<Value, Context: ~Copyable & ~Escapable>(
+        _ key: Key,
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        _ context: inout Context,
+    ) throws(DecodingError) -> Value {
+        let hintKey = AnyCodingKey(stringValue: key.stringValue, intValue: key.intValue)
+        guard
+            let keyBytes = bufferedKeyBytes,
+            let entry = bufferedEntries?.last(where: {
+                // Integer keys match on the integer value; other keys match
+                // on the string value, mirroring `AnyCodingKey.convert(to:)`
+                // followed by a stringValue/intValue comparison.
+                if let entryIntValue = $0.intValue, let intValue = key.intValue {
+                    return entryIntValue == intValue
+                }
+                return _bytesEqual(keyBytes[$0.offset..<$0.offset + $0.count], key.stringValue)
+            })
+        else {
+            if Value.self == Void.self {
+                return () as! Value
+            }
+            // A missing value still yields nil for optional properties,
+            // matching the regular keyed container.
+            if let value = (nil as Any?) as? Value {
+                return value
+            }
+            let location = session.reader.pointee.source.location(at: bufferedEnd ?? .zero)
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath.appending(.init(key: hintKey)),
+                    debugDescription:
+                        "Expected a value for key \(String(reflecting: key.stringValue)), but the key was not found.",
+                    location: .init(line: location.line, column: location.column),
+                )
+            )
+        }
+
+        let range = entry.range
+        let saved = session.cursor
+        defer { session.cursor = saved }
+        session.cursor = range.lowerBound
+        session.push(.init(key: hintKey))
+        defer { session.pop() }
+
+        if bufferedDecoder == nil {
+            bufferedDecoder = JSONParser(session: session)
+        }
+        var erasedDecoder = bufferedDecoder!
+        let value = try decoder(&erasedDecoder, with: &context)
+        bufferedDecoder = erasedDecoder
+        guard session.reader.pointee.cursor <= range.upperBound else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription:
+                        "The decoder for key \(String(reflecting: key.stringValue)) read past the end of its value.",
+                    location: session.reader.pointee.location(),
+                )
+            )
+        }
+        return value
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
+        with context: inout Context,
+        _ decoder: ContainerValueDecoder<Void, Context>,
+    ) throws(DecodingError) {
+        // `self` is ~Escapable, so the shared session is copied into a local
+        // before the loop below mutates the reader.
+        let session = self.session
+        var reader = session.reader.pointee
+        defer { session.reader.pointee = reader }
+
+        var erasedDecoder: any Decoder & ~Escapable = JSONParser(session: session)
+        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
+        var isInitial = true
+        while try reader.expectDictionaryInfix(initial: isInitial)
+            >> .dataCorrupted(codingPath: session.codingPath)
+        {
+            defer { isInitial = false }
+
+            let keyToken =
+                try reader.parseStringOrIdentifierRange()
+                >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+            let stringKey =
+                try reader.source.string(of: keyToken)
+                >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
+
+            let hintKey: AnyCodingKey
+            switch keyDecodingStrategy {
+            case .useDefaultKeys:
+                hintKey = AnyCodingKey(stringValue: stringKey)
+
+            case .convertFromSnakeCase:
+                hintKey = AnyCodingKey(stringValue: stringKey.lowerCamelCaseFromSnakeCase())
+
+            case .custom(let converter):
+                hintKey = AnyCodingKey(converter(session.codingPath.appending(.stringKey(stringKey))))
+            }
+
+            try reader.expectDictionaryKeySeparator()
+                >> .dataCorrupted(codingPath: session.codingPath)
+
+            session.push(.init(key: hintKey))
+            defer { session.pop() }
+
+            let before = session.cursor
+            session.reader.pointee = reader
+            _ = try decoder(&erasedDecoder, with: &context)
+            reader = session.reader.pointee
+
+            if session.cursor == before {
+                try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
+            }
+        }
     }
 
     @inlinable
@@ -388,7 +665,7 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
 /// decoded, giving the selected case the same decoding interface as a
 /// regular container while the values are replayed from the original bytes.
 @usableFromInline
-struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Escapable {
+struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingContainer, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -427,6 +704,50 @@ struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContaine
         let saved = session.cursor
         defer { session.cursor = saved }
         return body(repeat try _decodeValue((each props).key, (each props).value, &context))
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decode<Value, Context: ~Copyable & ~Escapable>(
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value {
+        try _decodeValue(key, decoder, &context)
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
+        with context: inout Context,
+        _ decoder: ContainerValueDecoder<Void, Context>,
+    ) throws(DecodingError) {
+        // Each buffered value is replayed independently, so iteration
+        // order does not matter: the decoder selects by coding path.
+        for (hintKey, range) in values {
+            let saved = session.cursor
+            session.cursor = range.lowerBound
+            session.push(.init(key: hintKey))
+
+            var parser = JSONParser(session: session)
+            let value: Void = try decoder(&parser, with: &context)
+            _ = value
+            guard parser.reader.cursor <= range.upperBound else {
+                session.pop()
+                session.cursor = saved
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: session.codingPath,
+                        debugDescription:
+                            "The decoder for key \(String(reflecting: hintKey.stringValue)) read past the end of its value.",
+                        location: parser.reader.location(),
+                    )
+                )
+            }
+
+            session.pop()
+            session.cursor = saved
+        }
     }
 
     @usableFromInline
@@ -706,4 +1027,42 @@ func _destroySlot<T>(
     }
     offset += MemoryLayout<T>.stride
     index += 1
+}
+
+/// Parses an integer key from decoded key bytes, mirroring `Int(stringValue)`
+/// for the keys `AnyCodingKey` is built from.
+@inlinable
+@inline(always)
+func _parseIntValue(_ bytes: UnsafeMutableBufferPointer<UInt8>) -> Int? {
+    var index = bytes.startIndex
+    var sign = 1
+    if index < bytes.endIndex, bytes[index] == UInt8(ascii: "-") {
+        sign = -1
+        index += 1
+    } else if index < bytes.endIndex, bytes[index] == UInt8(ascii: "+") {
+        index += 1
+    }
+    guard index < bytes.endIndex else { return nil }
+    var value = 0
+    while index < bytes.endIndex {
+        guard bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") else {
+            return nil
+        }
+        value = value &* 10 &+ Int(bytes[index] - UInt8(ascii: "0"))
+        index += 1
+    }
+    return sign * value
+}
+
+/// Whether the byte slice spells the given string.
+@inlinable
+@inline(always)
+func _bytesEqual(_ bytes: ArraySlice<UInt8>, _ string: String) -> Bool {
+    guard bytes.count == string.utf8.count else { return false }
+    var index = bytes.startIndex
+    for byte in string.utf8 {
+        guard bytes[index] == byte else { return false }
+        index += 1
+    }
+    return true
 }

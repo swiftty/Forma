@@ -352,6 +352,50 @@ extension KeyedDecodingContainer where Self: ~Escapable {
     }
 }
 
+@inlinable
+@inline(always)
+func _isVoidType<T>(_ type: T.Type) -> Bool {
+    type is Void.Type
+}
+
+@inlinable
+@inline(always)
+func _packElementCount<T>(_ type: T.Type) -> Int {
+    1
+}
+
+/// A keyed decoding container that can decode one property at a time.
+///
+/// `AnyKeyedDecodingContainer` forwards ordinary pack decodes through this
+/// requirement instead of passing the whole pack across the existential
+/// boundary: a whole-pack call forces the runtime to look up the tuple
+/// metadata of the pack element and prevents the concrete implementation
+/// from being inlined, while a single-element call is a plain witness
+/// dispatch. A pack holding a single `Void` property is the macro's
+/// wildcard decoder and must keep going through the whole-pack method.
+@usableFromInline
+package protocol SingleElementKeyedDecodingContainer<Key>: KeyedDecodingContainer, ~Escapable {
+
+    @_lifetime(self: copy self)
+    mutating func decode<Value, Context: ~Copyable & ~Escapable>(
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+
+    /// Decodes every key in the object through a single `Void` decoder.
+    ///
+    /// This is the macro's wildcard decoder: the decoder inspects the coding
+    /// path to decide what to decode for each key. It is kept separate from
+    /// the pack method so a wildcard pack does not pay for the pack's tuple
+    /// metadata lookup across the existential boundary.
+    @_lifetime(self: copy self)
+    mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
+        with context: inout Context,
+        _ decoder: ContainerValueDecoder<Void, Context>,
+    ) throws(DecodingError)
+}
+
 /// A type-erased keyed decoding container.
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
 
@@ -362,11 +406,11 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     }
 
     @usableFromInline
-    var inner: any KeyedDecodingContainer<Key> & ~Escapable
+    var inner: any SingleElementKeyedDecodingContainer<Key> & ~Escapable
 
     @usableFromInline
     @_lifetime(copy container)
-    package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
+    package init(_ container: consuming any SingleElementKeyedDecodingContainer<Key> & ~Escapable) {
         self.inner = container
     }
 
@@ -378,7 +422,50 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
-        try inner.decode(with: &context, to: body, (repeat each props))
+        // A single `Void` property is the wildcard decoder: it consumes every
+        // key in the object, so it cannot be split into single-element calls.
+        var elementCount = 0
+        repeat elementCount += _packElementCount((each T).self)
+        var isWildcard = true
+        repeat isWildcard = isWildcard && _isVoidType((each T).self)
+        if elementCount == 1 && isWildcard {
+            // The single element's decoder is a `Void` decoder, but that is
+            // only known after the runtime check above. `ContainerValueDecoder`
+            // has the same layout for every value type, so the cast is safe.
+            repeat try inner.decodeWildcard(
+                with: &context,
+                unsafeBitCast((each props).value, to: ContainerValueDecoder<Void, Context>.self),
+            )
+            return body(repeat unsafeBitCast((), to: (each T).self))
+        }
+        return body(
+            repeat try inner.decode(
+                (each props).value,
+                forKey: (each props).key,
+                with: &context,
+            )
+        )
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decode<Value, Context: ~Copyable & ~Escapable>(
+        _ decoder: ContainerValueDecoder<Value, Context>,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value {
+        try inner.decode(decoder, forKey: key, with: &context)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeWildcard<Context: ~Copyable & ~Escapable>(
+        with context: inout Context,
+        _ decoder: ContainerValueDecoder<Void, Context>,
+    ) throws(DecodingError) {
+        try inner.decodeWildcard(with: &context, decoder)
     }
 
     @inlinable

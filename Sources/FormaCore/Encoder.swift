@@ -169,6 +169,31 @@ extension KeyedEncodingContainer where Self: ~Escapable {
     }
 }
 
+/// A keyed encoding container that can encode one property at a time
+/// through an encoder closure.
+///
+/// `AnyKeyedEncodingContainer` forwards single-property encodes through
+/// this requirement: the operation is generic only over the context, not
+/// over the encoded value's type, so the witness does not have to be
+/// instantiated per value type.
+@usableFromInline
+package protocol SingleElementKeyedEncodingContainer<Key>: KeyedEncodingContainer, ~Escapable {
+
+    /// Whether properties must be written in sorted key order.
+    ///
+    /// Sorted output needs the whole pack at once, so
+    /// `AnyKeyedEncodingContainer` forwards the pack instead of encoding
+    /// property by property.
+    var isSortedKeys: Bool { get }
+
+    @_lifetime(self: copy self)
+    mutating func encodeElement<Context: ~Copyable & ~Escapable>(
+        key: Key,
+        encode: (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void,
+        context: inout Context,
+    ) throws(EncodingError)
+}
+
 /// A type-erased keyed encoding container.
 public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
 
@@ -179,11 +204,11 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
     }
 
     @usableFromInline
-    var inner: any KeyedEncodingContainer<Key> & ~Escapable
+    var inner: any SingleElementKeyedEncodingContainer<Key> & ~Escapable
 
     @usableFromInline
     @_lifetime(copy container)
-    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
+    package init(_ container: consuming any SingleElementKeyedEncodingContainer<Key> & ~Escapable) {
         self.inner = container
     }
 
@@ -194,7 +219,19 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
         _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError) {
-        try inner.encode(with: &context, (repeat each props))
+        if inner.isSortedKeys {
+            // Sorted output needs the whole pack to reorder it.
+            try inner.encode(with: &context, (repeat each props))
+            return
+        }
+        // Forward one property at a time. Passing the whole pack across the
+        // existential boundary forces the runtime to look up the tuple
+        // metadata of the pack element on every call, which is measurable.
+        repeat try inner.encodeElement(
+            key: (each props).key,
+            encode: (each props).value.encode,
+            context: &context,
+        )
     }
 
     @inlinable
@@ -204,7 +241,7 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
         _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
     ) throws(EncodingError) {
-        try inner.encode(with: &context, prop)
+        try inner.encodeElement(key: prop.key, encode: prop.value.encode, context: &context)
     }
 }
 

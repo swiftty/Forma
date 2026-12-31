@@ -1,12 +1,15 @@
 # Forma
 
-A JSON and JSON5 decoder and a JSON encoder for Swift. It provides `Decodable` and
-`Encodable` protocols with matching `@Decodable`, `@Encodable` and `@Codable` macros,
-with a borrowing-based design that avoids unnecessary copies.
+Forma provides `Decodable` and `Encodable` protocols with matching `@Decodable`,
+`@Encodable` and `@Codable` macros, with a borrowing-based design that avoids
+unnecessary copies. The separate `FormaJSON` product builds on those protocols to
+provide a JSON and JSON5 decoder and a JSON encoder.
 
 ## Installation
 
-Add the package as a Swift Package Manager dependency. The product name is `Forma`.
+Add the package as a Swift Package Manager dependency. The package provides two
+library products, `Forma` and `FormaJSON`; `Forma` does not depend on `FormaJSON`.
+Requires macOS 27 or later.
 
 ```swift
 // Package.swift
@@ -43,7 +46,7 @@ the macro plugin and swift-syntax are then left out of the build.
 
 ## Quick Start
 
-Import `Forma` to use the macro.
+Import `Forma` for the macros and `FormaJSON` for `JSONDecoder`.
 
 ```swift
 import Foundation
@@ -74,6 +77,21 @@ let data = Data(#"""
 """#.utf8)
 
 let user = try JSONDecoder().decode(User.self, from: data)
+```
+
+## Encode JSON
+
+Use `@Encodable`, or `@Codable` to generate both conformances at once:
+
+```swift
+@Codable
+struct User {
+    let id: Int
+    let name: String
+}
+
+let data = try JSONEncoder().encode(User(id: 1, name: "swift"))
+// {"id":1,"name":"swift"}
 ```
 
 ## Manual Conformance

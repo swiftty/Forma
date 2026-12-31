@@ -24,7 +24,7 @@ extension JSONGenerator {
 }
 
 @usableFromInline
-struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+struct JSONKeyedEncodingContainer<Key: CodingKey>: SingleElementKeyedEncodingContainer, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -37,6 +37,11 @@ struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Esca
 
     @usableFromInline
     var isInitial: Bool
+
+    @inlinable
+    var isSortedKeys: Bool {
+        session.isSortedKeys
+    }
 
     @usableFromInline
     @_lifetime(immortal)
