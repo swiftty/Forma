@@ -24,6 +24,7 @@ The `Forma` library product re-exports this module, so you normally import
 ### Containers
 
 - ``KeyedDecodingContainer``
+- ``KeyedDecodingField``
 - ``UnkeyedDecodingContainer``
 - ``KeyedEncodingContainer``
 - ``UnkeyedEncodingContainer``

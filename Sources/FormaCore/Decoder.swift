@@ -156,11 +156,10 @@ public protocol Decoder: ~Escapable {
     @_lifetime(self: copy self)
     mutating func decodeNil() throws(DecodingError) -> Bool
 
-    @_lifetime(self: copy self)
-    mutating func container<Key: CodingKey, T: ~Copyable>(
-        keyedBy type: Key.Type,
-        body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
-    ) throws(DecodingError) -> T
+    @_lifetime(copy self)
+    mutating func container<Key: CodingKey>(
+        keyedBy type: Key.Type
+    ) throws(DecodingError) -> AnyKeyedDecodingContainer<Key>
 
     @_lifetime(self: copy self)
     mutating func container<T: ~Copyable>(
@@ -171,6 +170,19 @@ public protocol Decoder: ~Escapable {
 // MARK: - context-free decoding
 
 public extension Decoder where Self: ~Escapable {
+    /// Calls `body` with the keyed container for the decoded object.
+    ///
+    /// This closure-based form is a convenience over ``container(keyedBy:)``
+    /// for code that decodes the container as a whole.
+    @_lifetime(self: copy self)
+    mutating func container<Key: CodingKey, T: ~Copyable>(
+        keyedBy type: Key.Type,
+        body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
+    ) throws(DecodingError) -> T {
+        var container = try container(keyedBy: type)
+        return try body(&container)
+    }
+
     @_lifetime(self: copy self)
     mutating func decode<T>(
         _ type: T.Type
@@ -241,15 +253,59 @@ extension Decoder where Self: ~Escapable {
 
 // MARK: - JSONKeyedDecodingContainer
 
+/// A field yielded while iterating a keyed decoding container.
+///
+/// `key` is `nil` when the source contains a key that does not map to `Key`,
+/// such as an unknown member of an object or a key rejected by the key decoding
+/// strategy. Unknown fields are skipped with
+/// ``KeyedDecodingContainer/skipField(_:)``.
+public struct KeyedDecodingField<Key: CodingKey> {
+    /// The decoded key, or `nil` when the key is not a member of `Key`.
+    @inlinable
+    public var key: Key? {
+        _key
+    }
+
+    @usableFromInline
+    package let _key: Key?
+
+    @usableFromInline
+    package let _index: Int
+
+    @usableFromInline
+    package init(key: Key?, index: Int) {
+        self._key = key
+        self._index = index
+    }
+}
+
 /// A container of keyed values, such as the members of a JSON object.
 ///
-/// Values are decoded as a pack of ``ContainerValueDecoder`` values, one per
-/// key, and passed to a closure that builds the result.
+/// Iterate the fields with ``nextField()``, decode the ones whose keys are
+/// known with ``decodeField(_:as:)``, and skip the rest with ``skipField(_:)``.
 public protocol KeyedDecodingContainer<Key>: ~Escapable {
     associatedtype Key: CodingKey
 
     /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
+
+    /// Returns the next field in the source, or `nil` when the container is
+    /// exhausted.
+    @_lifetime(self: copy self)
+    mutating func nextField() -> KeyedDecodingField<Key>?
+
+    /// Skips the value of `field` without decoding it.
+    @_lifetime(self: copy self)
+    mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError)
+
+    /// Decodes the value of `field` as `Value`.
+    @_lifetime(self: copy self)
+    mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context
 
     @_lifetime(self: copy self)
     mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
@@ -282,6 +338,34 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
 }
 
 extension KeyedDecodingContainer where Self: ~Escapable {
+
+    /// Decodes the value of `field` as `Value` for context-free types.
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Void {
+        var context: Void = ()
+        return try decodeField(field, as: type, with: &context)
+    }
+
+    /// Decodes the value of `field` as `Value` for context-free types while
+    /// another decoding context is in scope.
+    @inlinable
+    @inline(always)
+    @_disfavoredOverload
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Void {
+        try decodeField(field, as: type)
+    }
 
     @inlinable
     @inline(always)
@@ -412,6 +496,32 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     @_lifetime(copy container)
     package init(_ container: consuming any SingleElementKeyedDecodingContainer<Key> & ~Escapable) {
         self.inner = container
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func nextField() -> KeyedDecodingField<Key>? {
+        inner.nextField()
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError) {
+        try inner.skipField(field)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context {
+        try inner.decodeField(field, as: type, with: &context)
     }
 
     @inlinable

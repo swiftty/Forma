@@ -52,6 +52,7 @@ let json = try JSONEncoder().encode(user)
 ### Containers
 
 - ``KeyedDecodingContainer``
+- ``KeyedDecodingField``
 - ``UnkeyedDecodingContainer``
 - ``KeyedEncodingContainer``
 - ``UnkeyedEncodingContainer``

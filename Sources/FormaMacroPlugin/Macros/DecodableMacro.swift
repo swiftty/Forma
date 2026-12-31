@@ -299,143 +299,46 @@ private extension DecodableMacro {
             return lines.joined(separator: "\n")
         }
 
-        // A single captured variable keeps the escaping property decoder to
-        // one heap box instead of one per property.
-        let rawStorageName = context.makeUniqueName("PropertyStorage").text
-        let storageName = rawStorageName.hasPrefix("$") ? "_\(rawStorageName.dropFirst())" : rawStorageName
-        lines.append("    var _storage = \(storageName)()")
-
-        // One homogeneous decoder handles every property. The keyed container
-        // records the matched key in the coding path before invoking it, and
-        // the switch below decodes the property with its concrete type. This
-        // keeps the pack itself trivial (every element decodes `Void`).
-        lines.append(contentsOf: [
-            "    let _propertyDecoder = Forma::ContainerValueDecoder<Void, DecodingContext>.decode {",
-            "        decoder, context throws(Forma::DecodingError) in",
-            "        let key: CodingKeys?",
-            "        switch decoder.codingPath.components.last {",
-            "        case .some(.stringKey(let value)): key = CodingKeys(stringValue: value)",
-            "        case .some(.intKey(let value)): key = CodingKeys(intValue: value)",
-            "        case .some(.index), .none: key = nil",
-            "        }",
-            "        guard let key else { return }",
-            "        switch key {",
-        ])
-        let decodeHelperName = "\(storageName)Helpers"
+        // One local variable per property tracks whether its key was present.
         for property in properties {
+            let reference = property.reference(typeAliasesProperties: typeAliasesProperties)
+            lines.append("    var \(property.storageName): \(reference)? = nil")
+        }
+
+        lines.append("    var container = try decoder.container(keyedBy: CodingKeys.self)")
+        lines.append("    while let field = container.nextField() {")
+        lines.append("        switch field.key {")
+        for property in properties {
+            let reference = property.reference(typeAliasesProperties: typeAliasesProperties)
+            lines.append("        case .\(property.name):")
             lines.append(
-                "        case .\(property.name): _storage.\(property.storageName) = try Self.\(decodeHelperName).decode(&decoder, \(property.reference(typeAliasesProperties: typeAliasesProperties)).self, context: &context)"
+                "            \(property.storageName) = try container.decodeField(field, as: \(reference).self, with: &context)"
             )
         }
-        lines.append(contentsOf: [
-            "        }",
-            "    }",
-            "    _ = try decoder.container(keyedBy: CodingKeys.self) { container throws(Forma::DecodingError) in",
-            "        try container.decode(",
-            "            with: &context,",
-            "            to: { (_: Void) in () },",
-            "            (",
-            "                (.\(properties[0].name), _propertyDecoder),",
-            "            ),",
-            "        )",
-            "    }",
-        ])
+        lines.append("        case nil:")
+        lines.append("            try container.skipField(field)")
+        lines.append("        }")
+        lines.append("    }")
 
         for property in properties {
             switch property.isOptional {
             case .some(true):
                 if property.isDeferred {
                     lines.append(
-                        "    self.\(property.backingName) = _storage.\(property.storageName) ?? \(property.reference(typeAliasesProperties: typeAliasesProperties)).resolvedNil"
+                        "    self.\(property.backingName) = \(property.storageName) ?? \(property.reference(typeAliasesProperties: typeAliasesProperties)).resolvedNil"
                     )
                 } else {
-                    lines.append("    self.\(property.name) = _storage.\(property.storageName) ?? nil")
+                    lines.append("    self.\(property.name) = \(property.storageName) ?? nil")
                 }
 
-            case .some(false):
-                lines.append(contentsOf: [
-                    "    guard let \(property.storageName) = _storage.\(property.storageName) else {",
-                    "        throw Forma::DecodingError.dataCorrupted(",
-                    "            .init(",
-                    "                codingPath: Forma::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
-                    "                debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
-                    "            )",
-                    "        )",
-                    "    }",
-                    "    self.\(property.isDeferred ? property.backingName : property.name) = \(property.storageName)",
-                ])
-
-            case .none:
-                lines.append(contentsOf: [
-                    "    if let \(property.storageName) = _storage.\(property.storageName) {",
-                    "        self.\(property.name) = \(property.storageName)",
-                    "    } else if let \(property.storageName) = (Swift.Optional<Any>.none as Any) as? \(property.reference(typeAliasesProperties: typeAliasesProperties)) {",
-                    "        self.\(property.name) = \(property.storageName)",
-                    "    } else {",
-                    "        throw Forma::DecodingError.dataCorrupted(",
-                    "            .init(",
-                    "                codingPath: Forma::CodingPath(components: [.stringKey(CodingKeys.\(property.name).stringValue)]),",
-                    "                debugDescription: \"Expected a value for key \\(CodingKeys.\(property.name).stringValue), but the key was not found.\",",
-                    "            )",
-                    "        )",
-                    "    }",
-                ])
+            case .some(false), .none:
+                lines.append(
+                    "    self.\(property.isDeferred ? property.backingName : property.name) = try \(property.storageName).orDataCorrupted()"
+                )
             }
         }
 
         lines.append("}")
-
-        lines.append("")
-        lines.append(
-            inlinable
-                ? "@usableFromInline enum \(decodeHelperName) {"
-                : "private enum \(decodeHelperName) {"
-        )
-        if inlinable {
-            lines.append("    @usableFromInline")
-        }
-        lines.append("    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(")
-        lines.append("        _ decoder: inout any Forma::Decoder & ~Escapable,")
-        lines.append("        _ type: T.Type,")
-        lines.append("        context: inout Context")
-        lines.append("    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Context {")
-        lines.append("        try decoder.decode(T.self, with: &context)")
-        lines.append("    }")
-        if inlinable {
-            lines.append("    @usableFromInline")
-        }
-        lines.append("    @_disfavoredOverload")
-        lines.append("    static func decode<T: Forma::Decodable, Context: ~Copyable & ~Escapable>(")
-        lines.append("        _ decoder: inout any Forma::Decoder & ~Escapable,")
-        lines.append("        _ type: T.Type,")
-        lines.append("        context: inout Context")
-        lines.append("    ) throws(Forma::DecodingError) -> T where T.DecodingContext == Void {")
-        lines.append("        try decoder.decode(T.self)")
-        lines.append("    }")
-        lines.append("}")
-
-        lines.append("")
-        lines.append(
-            inlinable
-                ? "@usableFromInline struct \(storageName) {"
-                : "private struct \(storageName) {"
-        )
-        for property in properties {
-            if inlinable {
-                lines.append("    @usableFromInline")
-            }
-            lines.append(
-                "    var \(property.storageName): \(property.reference(typeAliasesProperties: typeAliasesProperties))?"
-            )
-        }
-        if inlinable {
-            // The implicit memberwise initializer is internal, so an
-            // `@inlinable` initializer cannot use it; declare it explicitly.
-            lines.append("    @usableFromInline")
-            lines.append("    init() {}")
-        }
-        lines.append("}")
-
         return lines.joined(separator: "\n")
     }
 

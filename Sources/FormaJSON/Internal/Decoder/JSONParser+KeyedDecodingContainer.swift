@@ -15,6 +15,18 @@ extension JSONParser {
         )
         return try body(&container)
     }
+
+    @inlinable
+    @_lifetime(copy self)
+    package mutating func container<Key: CodingKey>(
+        keyedBy type: Key.Type
+    ) throws(DecodingError) -> AnyKeyedDecodingContainer<Key> {
+        try reader.parseDictionaryBeginning() >> .dataCorrupted(codingPath: session.codingPath)
+
+        var raw = JSONKeyedDecodingContainer<Key>(session: session)
+        try raw.bufferValues()
+        return AnyKeyedDecodingContainer(raw)
+    }
 }
 
 @usableFromInline
@@ -44,10 +56,35 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
     var bufferedKeyBytes: [UInt8]?
 
     @usableFromInline
-    var bufferedEntries: [(offset: Int, count: Int, intValue: Int?, range: Range<Cursor>)]?
+    struct BufferedEntry {
+        @usableFromInline
+        var offset: Int
+
+        @usableFromInline
+        var count: Int
+
+        @usableFromInline
+        var intValue: Int?
+
+        @usableFromInline
+        var range: Range<Cursor>
+
+        @usableFromInline
+        var key: Key?
+
+        @usableFromInline
+        var hintKey: AnyCodingKey
+    }
+
+    @usableFromInline
+    var bufferedEntries: [BufferedEntry]?
 
     @usableFromInline
     var bufferedEnd: Cursor?
+
+    /// The index of the next field returned by ``nextField()``.
+    @usableFromInline
+    var fieldIndex: Int
 
     /// The type-erased decoder used by single-element decodes.
     ///
@@ -65,7 +102,73 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
         self.bufferedKeyBytes = nil
         self.bufferedEntries = nil
         self.bufferedEnd = nil
+        self.fieldIndex = 0
         self.bufferedDecoder = nil
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func nextField() -> KeyedDecodingField<Key>? {
+        guard let entries = bufferedEntries, fieldIndex < entries.count else {
+            return nil
+        }
+        let index = fieldIndex
+        fieldIndex += 1
+        return KeyedDecodingField(key: entries[index].key, index: index)
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError) {
+        guard bufferedEntries?.indices.contains(field._index) == true else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "The field does not belong to this container.",
+                    location: session.reader.pointee.location(),
+                )
+            )
+        }
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context {
+        guard let key = field._key, let entries = bufferedEntries, entries.indices.contains(field._index)
+        else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "The field does not belong to this container.",
+                    location: session.reader.pointee.location(),
+                )
+            )
+        }
+        let entry = entries[field._index]
+        let saved = session.cursor
+        defer { session.cursor = saved }
+        session.cursor = entry.range.lowerBound
+        session.push(.init(key: key))
+        defer { session.pop() }
+
+        var parser = JSONParser(session: session)
+        let value = try Value.init(from: &parser, context: &context)
+        guard parser.reader.cursor <= entry.range.upperBound else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription:
+                        "The decoder for key \(String(reflecting: entry.hintKey.stringValue)) read past the end of its value.",
+                    location: parser.reader.location(),
+                )
+            )
+        }
+        return value
     }
 
     @inlinable
@@ -94,7 +197,7 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
         defer { session.reader.pointee = reader }
 
         var keyBytes: [UInt8] = []
-        var entries: [(offset: Int, count: Int, intValue: Int?, range: Range<Cursor>)] = []
+        var entries: [BufferedEntry] = []
         let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
         let usesDefaultKeys: Bool
         let usesSnakeCase: Bool
@@ -136,12 +239,19 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
                             let valueStart = reader.cursor
                             try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
                             let bytes = rawKeyBuffer[0..<finalCount].bindMemory(to: UInt8.self)
-                            entries.append((
-                                offset: keyBytes.count,
-                                count: finalCount,
-                                intValue: _parseIntValue(bytes),
-                                range: valueStart..<reader.cursor,
-                            ))
+                            let intValue = _parseIntValue(bytes)
+                            let stringKey = String(decoding: bytes, as: UTF8.self)
+                            let hintKey = AnyCodingKey(stringValue: stringKey, intValue: intValue)
+                            entries.append(
+                                BufferedEntry(
+                                    offset: keyBytes.count,
+                                    count: finalCount,
+                                    intValue: intValue,
+                                    range: valueStart..<reader.cursor,
+                                    key: hintKey.convert(to: Key.self),
+                                    hintKey: hintKey,
+                                )
+                            )
                             keyBytes.append(contentsOf: bytes)
                             continue
                         }
@@ -174,16 +284,18 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
 
                 let valueStart = reader.cursor
                 try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-                if hintKey.convert(to: Key.self) != nil {
-                    let bytes = Array(hintKey.stringValue.utf8)
-                    entries.append((
+                let bytes = Array(hintKey.stringValue.utf8)
+                entries.append(
+                    BufferedEntry(
                         offset: keyBytes.count,
                         count: bytes.count,
                         intValue: hintKey.intValue,
                         range: valueStart..<reader.cursor,
-                    ))
-                    keyBytes.append(contentsOf: bytes)
-                }
+                        key: hintKey.convert(to: Key.self),
+                        hintKey: hintKey,
+                    )
+                )
+                keyBytes.append(contentsOf: bytes)
             }
         }
         bufferedKeyBytes = keyBytes
@@ -261,6 +373,30 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
         with context: inout Context,
         _ decoder: ContainerValueDecoder<Void, Context>,
     ) throws(DecodingError) {
+        if let entries = bufferedEntries {
+            for entry in entries {
+                let saved = session.cursor
+                defer { session.cursor = saved }
+                session.cursor = entry.range.lowerBound
+                session.push(.init(key: entry.hintKey))
+                defer { session.pop() }
+
+                var parser = JSONParser(session: session)
+                _ = try decoder(&parser, with: &context)
+                guard parser.reader.cursor <= entry.range.upperBound else {
+                    throw .dataCorrupted(
+                        .init(
+                            codingPath: session.codingPath,
+                            debugDescription:
+                                "The decoder for key \(String(reflecting: entry.hintKey.stringValue)) read past the end of its value.",
+                            location: parser.reader.location(),
+                        )
+                    )
+                }
+            }
+            return
+        }
+
         // `self` is ~Escapable, so the shared session is copied into a local
         // before the loop below mutates the reader.
         let session = self.session
@@ -319,6 +455,19 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
+        if bufferedEntries != nil {
+            let session = self.session
+            let saved = session.cursor
+            defer { session.cursor = saved }
+            return body(
+                repeat try _decodeBufferedValue(
+                    (each props).key,
+                    (each props).value,
+                    &context,
+                )
+            )
+        }
+
         // `self` is ~Escapable, so the shared session is copied into a local
         // before the nested functions below capture it.
         let session = self.session
@@ -577,12 +726,73 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
     ) throws(DecodingError) -> Result
     where Discriminator.DecodingContext == Context {
         let session = self.session
+        if let entries = bufferedEntries {
+            let saved = session.cursor
+            defer { session.cursor = saved }
+
+            let end = bufferedEnd ?? session.cursor
+            var discriminator: Discriminator?
+            var values: [(key: AnyCodingKey, range: Range<Cursor>)] = []
+            for entry in entries {
+                let isDiscriminator =
+                    entry.key.map {
+                        $0.stringValue == discriminatorKey.stringValue
+                            && $0.intValue == discriminatorKey.intValue
+                    } ?? false
+                if isDiscriminator {
+                    session.cursor = entry.range.lowerBound
+                    session.push(.init(key: entry.hintKey))
+                    defer { session.pop() }
+                    var parser = JSONParser(session: session)
+                    discriminator = try Discriminator.init(from: &parser, context: &context)
+                    guard parser.reader.cursor <= entry.range.upperBound else {
+                        throw .dataCorrupted(
+                            .init(
+                                codingPath: session.codingPath,
+                                debugDescription:
+                                    "The decoder for key \(String(reflecting: entry.hintKey.stringValue)) read past the end of its value.",
+                                location: parser.reader.location(),
+                            )
+                        )
+                    }
+                    continue
+                }
+                if let index = values.firstIndex(where: { $0.key == entry.hintKey }) {
+                    values[index].range = entry.range
+                } else {
+                    values.append((key: entry.hintKey, range: entry.range))
+                }
+            }
+
+            guard let discriminator else {
+                throw .dataCorrupted(
+                    .init(
+                        codingPath: session.codingPath.appending(.init(key: discriminatorKey)),
+                        debugDescription:
+                            "Expected a value for key \(String(reflecting: discriminatorKey.stringValue)), but the key was not found.",
+                        location: session.reader.pointee.location(),
+                    )
+                )
+            }
+
+            session.cursor = end
+            var payload = AnyKeyedDecodingContainer<Key>(
+                DeferredJSONKeyedDecodingContainer(
+                    session: session,
+                    values: values,
+                    end: end,
+                )
+            )
+            let result = try body(discriminator, &payload, &context)
+            session.cursor = end
+            return result
+        }
+
         var reader = session.reader.pointee
         defer { session.reader.pointee = reader }
 
-        // ``Decoder/container(keyedBy:body:)`` has already consumed the
-        // opening brace of the object.
-        var values: [AnyCodingKey: Range<Cursor>] = [:]
+        // The container has already consumed the opening brace of the object.
+        var values: [(key: AnyCodingKey, range: Range<Cursor>)] = []
         var discriminator: Discriminator?
 
         let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
@@ -630,8 +840,11 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDecodingCon
                 reader = parser.reader
             } else {
                 try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-                if key != nil {
-                    values[hintKey] = valueStart..<reader.cursor
+                let range = valueStart..<reader.cursor
+                if let index = values.firstIndex(where: { $0.key == hintKey }) {
+                    values[index].range = range
+                } else {
+                    values.append((key: hintKey, range: range))
                 }
             }
         }
@@ -676,22 +889,130 @@ struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDec
     @usableFromInline
     let session: JSONParser.Session
 
+    /// The non-discriminator fields in source order, with duplicate keys
+    /// collapsed to their last value.
     @usableFromInline
-    let values: [AnyCodingKey: Range<Cursor>]
+    let values: [(key: AnyCodingKey, range: Range<Cursor>)]
 
     @usableFromInline
     let end: Cursor
 
     @usableFromInline
+    struct FieldEntry {
+        @usableFromInline
+        var key: Key?
+
+        @usableFromInline
+        var hintKey: AnyCodingKey
+
+        @usableFromInline
+        var range: Range<Cursor>
+
+        @usableFromInline
+        init(key: Key?, hintKey: AnyCodingKey, range: Range<Cursor>) {
+            self.key = key
+            self.hintKey = hintKey
+            self.range = range
+        }
+    }
+
+    @usableFromInline
+    var fieldEntries: [FieldEntry]?
+
+    @usableFromInline
+    var fieldIndex: Int
+
+    @usableFromInline
     @_lifetime(immortal)
     init(
         session: JSONParser.Session,
-        values: [AnyCodingKey: Range<Cursor>],
+        values: [(key: AnyCodingKey, range: Range<Cursor>)],
         end: Cursor,
     ) {
         self.session = session
         self.values = values
         self.end = end
+        self.fieldEntries = nil
+        self.fieldIndex = 0
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func nextField() -> KeyedDecodingField<Key>? {
+        if fieldEntries == nil {
+            var entries: [FieldEntry] = []
+            entries.reserveCapacity(values.count)
+            for value in values {
+                entries.append(
+                    FieldEntry(
+                        key: value.key.convert(to: Key.self),
+                        hintKey: value.key,
+                        range: value.range,
+                    )
+                )
+            }
+            fieldEntries = entries
+        }
+        guard let entries = fieldEntries, fieldIndex < entries.count else {
+            return nil
+        }
+        let index = fieldIndex
+        fieldIndex += 1
+        return KeyedDecodingField(key: entries[index].key, index: index)
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError) {
+        guard fieldEntries?.indices.contains(field._index) == true else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "The field does not belong to this container.",
+                    location: session.reader.pointee.location(),
+                )
+            )
+        }
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: KeyedDecodingField<Key>,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context {
+        guard let key = field._key, let entries = fieldEntries, entries.indices.contains(field._index)
+        else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription: "The field does not belong to this container.",
+                    location: session.reader.pointee.location(),
+                )
+            )
+        }
+        let entry = entries[field._index]
+        let saved = session.cursor
+        defer { session.cursor = saved }
+        session.cursor = entry.range.lowerBound
+        session.push(.init(key: key))
+        defer { session.pop() }
+
+        var parser = JSONParser(session: session)
+        let value = try Value.init(from: &parser, context: &context)
+        guard parser.reader.cursor <= entry.range.upperBound else {
+            throw .dataCorrupted(
+                .init(
+                    codingPath: session.codingPath,
+                    debugDescription:
+                        "The decoder for key \(String(reflecting: entry.hintKey.stringValue)) read past the end of its value.",
+                    location: parser.reader.location(),
+                )
+            )
+        }
+        return value
     }
 
     @inlinable
@@ -722,9 +1043,9 @@ struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDec
         with context: inout Context,
         _ decoder: ContainerValueDecoder<Void, Context>,
     ) throws(DecodingError) {
-        // Each buffered value is replayed independently, so iteration
-        // order does not matter: the decoder selects by coding path.
-        for (hintKey, range) in values {
+        for value in values {
+            let hintKey = value.key
+            let range = value.range
             let saved = session.cursor
             session.cursor = range.lowerBound
             session.push(.init(key: hintKey))
@@ -758,7 +1079,7 @@ struct DeferredJSONKeyedDecodingContainer<Key: CodingKey>: SingleElementKeyedDec
     ) throws(DecodingError) -> Value {
         let hintKey = AnyCodingKey(key)
 
-        guard let range = values[hintKey] else {
+        guard let range = values.last(where: { $0.key == hintKey })?.range else {
             if Value.self == Void.self {
                 return () as! Value
             }

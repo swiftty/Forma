@@ -18,6 +18,13 @@ public struct CodingPath: Sendable, Equatable {
     }
 }
 
+extension CodingPath: ExpressibleByArrayLiteral {
+    @inlinable
+    public init(arrayLiteral elements: Component...) {
+        self.init(components: elements)
+    }
+}
+
 extension CodingPath {
     @inlinable
     public mutating func append(_ component: Component) {
