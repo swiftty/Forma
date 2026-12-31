@@ -33,18 +33,12 @@ struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
     @usableFromInline
     var nextIndex: Int
 
-    /// The index of the field returned by `nextField()` whose value has
-    /// not been decoded or skipped yet, if any.
-    @usableFromInline
-    var pendingIndex: Int?
-
     @usableFromInline
     @_lifetime(immortal)
     init(session: consuming JSONParser.Session) {
         self.session = session
         self.isInitial = true
         self.nextIndex = 0
-        self.pendingIndex = nil
     }
 
     @inlinable
@@ -56,13 +50,6 @@ struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
         var reader = session.reader.pointee
         defer { session.reader.pointee = reader }
 
-        // A field whose value was neither decoded nor skipped is skipped
-        // now, so the reader is always positioned at the next infix.
-        if pendingIndex != nil {
-            try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-            pendingIndex = nil
-        }
-
         guard
             try reader.expectArrayInfix(initial: isInitial)
                 >> .dataCorrupted(codingPath: session.codingPath)
@@ -73,23 +60,18 @@ struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
 
         let index = nextIndex
         nextIndex += 1
-        pendingIndex = index
         return UnkeyedDecodingField(index: index)
     }
 
     @inlinable
     @_lifetime(self: copy self)
-    mutating func skipField(_ field: UnkeyedDecodingField) throws(DecodingError) {
-        guard pendingIndex == field._index else {
-            throw .dataCorrupted(
-                .init(
-                    codingPath: session.codingPath,
-                    debugDescription: "The field does not belong to this container.",
-                    location: session.reader.pointee.location(),
-                )
-            )
-        }
-        pendingIndex = nil
+    mutating func skipField(_ field: consuming UnkeyedDecodingField) throws(DecodingError) {
+        // Consume first: `skipField` was called, so the field must not trap
+        // in `Token.deinit` even when the guard or `skipValue()` throws below.
+        // Debug-only: a consuming call on every field slows release decoding.
+        #if DEBUG
+            field.consume()
+        #endif
 
         var reader = session.reader.pointee
         defer { session.reader.pointee = reader }
@@ -99,25 +81,22 @@ struct JSONUnkeyedContainer: UnkeyedDecodingContainer, ~Escapable {
     @inlinable
     @_lifetime(self: copy self)
     mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: UnkeyedDecodingField,
+        _ field: consuming UnkeyedDecodingField,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Context {
-        guard pendingIndex == field._index else {
-            throw .dataCorrupted(
-                .init(
-                    codingPath: session.codingPath,
-                    debugDescription: "The field does not belong to this container.",
-                    location: session.reader.pointee.location(),
-                )
-            )
-        }
-        pendingIndex = nil
+        // Consume first: `decodeField` was called, so the field must not trap
+        // in `Token.deinit` even when the guard or the value decoding throws below.
+        // Debug-only: a consuming call on every field slows release decoding.
+        let index = field.index
+        #if DEBUG
+            field.consume()
+        #endif
 
         // The reader is already at the start of this field's value, so the
         // value is decoded in the same pass that scanned the infix.
-        session.push(.index(field._index))
+        session.push(.index(index))
         defer { session.pop() }
 
         var parser = JSONParser(session: session)

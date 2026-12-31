@@ -269,24 +269,48 @@ extension Decoder where Self: ~Escapable {
 /// such as an unknown member of an object or a key rejected by the key decoding
 /// strategy. Unknown fields are skipped with
 /// ``KeyedDecodingContainer/skipField(_:)``.
-public struct KeyedDecodingField<Key: CodingKey> {
+public struct KeyedDecodingField<Key: CodingKey>: ~Copyable {
     /// The decoded key, or `nil` when the key is not a member of `Key`.
+    ///
+    /// Stored rather than computed so that `switch field.key` borrows only
+    /// the key storage instead of copying the noncopyable field.
+    public let key: Key?
+
+    @usableFromInline
+    package init(key: Key?) {
+        self.key = key
+    }
+
     @inlinable
-    public var key: Key? {
-        _key
+    package consuming func consume() {
+        #if DEBUG
+            token.consume()
+        #endif
     }
 
-    @usableFromInline
-    package let _key: Key?
+    #if DEBUG
+        @usableFromInline
+        struct Token: ~Copyable {
+            // Debug-only trap: an unconditional `deinit` (and the `consume()`
+            // calls that suppress it) makes every field non-trivially
+            // destructible and measurably slows release decoding, so the
+            // detection is compiled out of release builds.
+            deinit {
+                fatalError(
+                    "KeyedDecodingField was dropped without being passed to skipField or decodeField."
+                )
+            }
 
-    @usableFromInline
-    package let _index: Int
+            @usableFromInline
+            package consuming func consume() {
+                discard self
+            }
+        }
 
-    @usableFromInline
-    package init(key: Key?, index: Int) {
-        self._key = key
-        self._index = index
-    }
+        @usableFromInline
+        var token = Token()
+
+    #endif
 }
 
 /// A container of keyed values, such as the members of a JSON object.
@@ -314,12 +338,12 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
 
     /// Skips the value of `field` without decoding it.
     @_lifetime(self: copy self)
-    mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError)
+    mutating func skipField(_ field: consuming KeyedDecodingField<Key>) throws(DecodingError)
 
     /// Decodes the value of `field` as `Value`.
     @_lifetime(self: copy self)
     mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: KeyedDecodingField<Key>,
+        _ field: consuming KeyedDecodingField<Key>,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
@@ -339,7 +363,7 @@ extension KeyedDecodingContainer where Self: ~Escapable {
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable>(
-        _ field: KeyedDecodingField<Key>,
+        _ field: consuming KeyedDecodingField<Key>,
         as type: Value.Type,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Void {
@@ -354,7 +378,7 @@ extension KeyedDecodingContainer where Self: ~Escapable {
     @_disfavoredOverload
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: KeyedDecodingField<Key>,
+        _ field: consuming KeyedDecodingField<Key>,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
@@ -392,7 +416,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError) {
+    public mutating func skipField(_ field: consuming KeyedDecodingField<Key>) throws(DecodingError) {
         try inner.skipField(field)
     }
 
@@ -400,7 +424,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: KeyedDecodingField<Key>,
+        _ field: consuming KeyedDecodingField<Key>,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
@@ -413,20 +437,49 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 // MARK: - UnkeyedDecodingContainer
 
 /// An element yielded while iterating an unkeyed decoding container.
-public struct UnkeyedDecodingField {
+public struct UnkeyedDecodingField: ~Copyable {
     /// The position of the element in the array, starting at 0.
-    @inlinable
-    public var index: Int {
-        _index
-    }
-
-    @usableFromInline
-    package let _index: Int
+    ///
+    /// Stored rather than computed so that `switch field.index` borrows only
+    /// the index storage instead of copying the noncopyable field.
+    public let index: Int
 
     @usableFromInline
     package init(index: Int) {
-        self._index = index
+        self.index = index
     }
+
+    @inlinable
+    package consuming func consume() {
+        #if DEBUG
+            token.consume()
+        #endif
+    }
+
+    #if DEBUG
+
+        @usableFromInline
+        struct Token: ~Copyable {
+            // Debug-only trap: an unconditional `deinit` (and the `consume()`
+            // calls that suppress it) makes every field non-trivially
+            // destructible and measurably slows release decoding, so the
+            // detection is compiled out of release builds.
+            deinit {
+                fatalError(
+                    "UnkeyedDecodingField was dropped without being passed to skipField or decodeField."
+                )
+            }
+
+            @usableFromInline
+            package consuming func consume() {
+                discard self
+            }
+        }
+
+        @usableFromInline
+        var token = Token()
+
+    #endif
 }
 
 /// A container of ordered values, such as the elements of a JSON array.
@@ -454,12 +507,12 @@ public protocol UnkeyedDecodingContainer: ~Escapable {
 
     /// Skips the value of `field` without decoding it.
     @_lifetime(self: copy self)
-    mutating func skipField(_ field: UnkeyedDecodingField) throws(DecodingError)
+    mutating func skipField(_ field: consuming UnkeyedDecodingField) throws(DecodingError)
 
     /// Decodes the value of `field` as `Value`.
     @_lifetime(self: copy self)
     mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: UnkeyedDecodingField,
+        _ field: consuming UnkeyedDecodingField,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
@@ -479,7 +532,7 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable>(
-        _ field: UnkeyedDecodingField,
+        _ field: consuming UnkeyedDecodingField,
         as type: Value.Type,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Void {
@@ -494,7 +547,7 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
     @_disfavoredOverload
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: UnkeyedDecodingField,
+        _ field: consuming UnkeyedDecodingField,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
@@ -532,7 +585,7 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func skipField(_ field: UnkeyedDecodingField) throws(DecodingError) {
+    public mutating func skipField(_ field: consuming UnkeyedDecodingField) throws(DecodingError) {
         try inner.skipField(field)
     }
 
@@ -540,7 +593,7 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: UnkeyedDecodingField,
+        _ field: consuming UnkeyedDecodingField,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value

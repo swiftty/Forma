@@ -230,13 +230,17 @@ private let testCases = [
         #expect(result == 1)
     },
 
-    UnkeyedDecodingCase("skips an unconsumed field on the next nextField") {
+    UnkeyedDecodingCase("skips a field with skipField") {
         let input = #"[1, "ignored", 3]"#
         let result = try decodeUnkeyedValue(in: input) { container in
             var values: [Int] = []
             while let field = try container.nextField() {
+                // Every field must be passed to decodeField or skipField,
+                // otherwise its debug token traps when it goes out of scope.
                 if field.index != 1 {
                     values.append(try container.decodeField(field, as: Int.self))
+                } else {
+                    try container.skipField(field)
                 }
             }
             return values

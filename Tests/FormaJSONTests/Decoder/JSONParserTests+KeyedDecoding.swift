@@ -1038,6 +1038,9 @@ private let testCases = [
         while let field = try container.nextField() {
             switch field.key {
             case .a:
+                // The field must be consumed even when abandoning decoding
+                // with a custom error, otherwise its token traps.
+                try container.skipField(field)
                 throw DecodingError.dataCorrupted(.init(codingPath: .init(), debugDescription: "custom failure"))
             case .b, .c, .d, .e, nil:
                 try container.skipField(field)

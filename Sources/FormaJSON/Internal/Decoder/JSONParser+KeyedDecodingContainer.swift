@@ -32,22 +32,11 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
     @usableFromInline
     var isInitial: Bool
 
-    /// The index assigned to the next field returned by `nextField()`.
-    @usableFromInline
-    var nextIndex: Int
-
-    /// The index of the field returned by `nextField()` whose value has
-    /// not been decoded or skipped yet, if any.
-    @usableFromInline
-    var pendingIndex: Int?
-
     @usableFromInline
     @_lifetime(immortal)
     init(session: consuming JSONParser.Session) {
         self.session = session
         self.isInitial = true
-        self.nextIndex = 0
-        self.pendingIndex = nil
     }
 
     @inlinable
@@ -58,13 +47,6 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
         let session = self.session
         var reader = session.reader.pointee
         defer { session.reader.pointee = reader }
-
-        // A field whose value was neither decoded nor skipped is skipped
-        // now, so the reader is always positioned at the next infix.
-        if pendingIndex != nil {
-            try reader.skipValue() >> .dataCorrupted(codingPath: session.codingPath)
-            pendingIndex = nil
-        }
 
         guard
             try reader.expectDictionaryInfix(initial: isInitial)
@@ -145,25 +127,18 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
             return hintKey.convert(to: Key.self)
         }
 
-        let index = nextIndex
-        nextIndex += 1
-        pendingIndex = index
-        return KeyedDecodingField(key: parsedKey, index: index)
+        return KeyedDecodingField(key: parsedKey)
     }
 
     @inlinable
     @_lifetime(self: copy self)
-    mutating func skipField(_ field: KeyedDecodingField<Key>) throws(DecodingError) {
-        guard pendingIndex == field._index else {
-            throw .dataCorrupted(
-                .init(
-                    codingPath: session.codingPath,
-                    debugDescription: "The field does not belong to this container.",
-                    location: session.reader.pointee.location(),
-                )
-            )
-        }
-        pendingIndex = nil
+    mutating func skipField(_ field: consuming KeyedDecodingField<Key>) throws(DecodingError) {
+        // Consume first: `skipField` was called, so the field must not trap
+        // in `Token.deinit` even when `skipValue()` throws below.
+        // Debug-only: a consuming call on every field slows release decoding.
+        #if DEBUG
+            field.consume()
+        #endif
 
         var reader = session.reader.pointee
         defer { session.reader.pointee = reader }
@@ -173,30 +148,32 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
     @inlinable
     @_lifetime(self: copy self)
     mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
-        _ field: KeyedDecodingField<Key>,
+        _ field: consuming KeyedDecodingField<Key>,
         as type: Value.Type,
         with context: inout Context,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Context {
-        guard let key = field._key, pendingIndex == field._index else {
-            throw .dataCorrupted(
-                .init(
-                    codingPath: session.codingPath,
-                    debugDescription: "The field does not belong to this container.",
-                    location: session.reader.pointee.location(),
-                )
-            )
+        // Consume first: `decodeField` was called, so the field must not trap
+        // in `Token.deinit` even when the value decoding throws below.
+        // Debug-only: a consuming call on every field slows release decoding.
+        let key = field.key
+        #if DEBUG
+            field.consume()
+        #endif
+
+        if let key = key {
+            // The reader is already at the start of this field's value, so the
+            // value is decoded in the same pass that scanned the key: no
+            // `skipValue()` replay and no seek back to a buffered range.
+            session.push(.init(key: key))
+            defer { session.pop() }
+
+            var parser = JSONParser(session: session)
+            return try Value.init(from: &parser, context: &context)
+        } else {
+            var parser = JSONParser(session: session)
+            return try Value.init(from: &parser, context: &context)
         }
-        pendingIndex = nil
-
-        // The reader is already at the start of this field's value, so the
-        // value is decoded in the same pass that scanned the key: no
-        // `skipValue()` replay and no seek back to a buffered range.
-        session.push(.init(key: key))
-        defer { session.pop() }
-
-        var parser = JSONParser(session: session)
-        return try Value.init(from: &parser, context: &context)
     }
 
 }
