@@ -40,7 +40,7 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
     }
 
     @inlinable
-    @_lifetime(self: copy self)
+    @_lifetime(immortal)
     mutating func nextField() throws(DecodingError) -> KeyedDecodingField<Key>? {
         // `self` is ~Escapable, so the shared session is copied into a local
         // before the loop below mutates the reader.

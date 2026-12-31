@@ -269,7 +269,7 @@ extension Decoder where Self: ~Escapable {
 /// such as an unknown member of an object or a key rejected by the key decoding
 /// strategy. Unknown fields are skipped with
 /// ``KeyedDecodingContainer/skipField(_:)``.
-public struct KeyedDecodingField<Key: CodingKey>: ~Copyable {
+public struct KeyedDecodingField<Key: CodingKey>: ~Copyable, ~Escapable {
     /// The decoded key, or `nil` when the key is not a member of `Key`.
     ///
     /// Stored rather than computed so that `switch field.key` borrows only
@@ -277,6 +277,7 @@ public struct KeyedDecodingField<Key: CodingKey>: ~Copyable {
     public let key: Key?
 
     @usableFromInline
+    @_lifetime(immortal)
     package init(key: Key?) {
         self.key = key
     }
@@ -290,7 +291,7 @@ public struct KeyedDecodingField<Key: CodingKey>: ~Copyable {
 
     #if DEBUG
         @usableFromInline
-        struct Token: ~Copyable {
+        struct Token: ~Copyable, ~Escapable {
             // Debug-only trap: an unconditional `deinit` (and the `consume()`
             // calls that suppress it) makes every field non-trivially
             // destructible and measurably slows release decoding, so the
@@ -333,7 +334,7 @@ public protocol KeyedDecodingContainer<Key>: ~Escapable {
 
     /// Returns the next field in the source, or `nil` when the container is
     /// exhausted.
-    @_lifetime(self: copy self)
+    @_lifetime(immortal)
     mutating func nextField() throws(DecodingError) -> KeyedDecodingField<Key>?
 
     /// Skips the value of `field` without decoding it.
@@ -408,7 +409,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 
     @inlinable
     @inline(always)
-    @_lifetime(self: copy self)
+    @_lifetime(immortal)
     public mutating func nextField() throws(DecodingError) -> KeyedDecodingField<Key>? {
         try inner.nextField()
     }
@@ -437,7 +438,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 // MARK: - UnkeyedDecodingContainer
 
 /// An element yielded while iterating an unkeyed decoding container.
-public struct UnkeyedDecodingField: ~Copyable {
+public struct UnkeyedDecodingField: ~Copyable, ~Escapable {
     /// The position of the element in the array, starting at 0.
     ///
     /// Stored rather than computed so that `switch field.index` borrows only
@@ -445,6 +446,7 @@ public struct UnkeyedDecodingField: ~Copyable {
     public let index: Int
 
     @usableFromInline
+    @_lifetime(immortal)
     package init(index: Int) {
         self.index = index
     }
@@ -459,7 +461,7 @@ public struct UnkeyedDecodingField: ~Copyable {
     #if DEBUG
 
         @usableFromInline
-        struct Token: ~Copyable {
+        struct Token: ~Copyable, ~Escapable {
             // Debug-only trap: an unconditional `deinit` (and the `consume()`
             // calls that suppress it) makes every field non-trivially
             // destructible and measurably slows release decoding, so the
@@ -502,7 +504,7 @@ public protocol UnkeyedDecodingContainer: ~Escapable {
 
     /// Returns the next element in the source, or `nil` when the container is
     /// exhausted.
-    @_lifetime(self: copy self)
+    @_lifetime(immortal)
     mutating func nextField() throws(DecodingError) -> UnkeyedDecodingField?
 
     /// Skips the value of `field` without decoding it.
@@ -577,7 +579,7 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
 
     @inlinable
     @inline(always)
-    @_lifetime(self: copy self)
+    @_lifetime(immortal)
     public mutating func nextField() throws(DecodingError) -> UnkeyedDecodingField? {
         try inner.nextField()
     }
