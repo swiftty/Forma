@@ -201,13 +201,6 @@ struct JSONKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer, ~Esca
 
 }
 
-/// Counts one element of a pack expansion.
-@inlinable
-@inline(always)
-func _packElementCount<T>(_ value: T) -> Int {
-    1
-}
-
 /// Parses an integer key from decoded key bytes, mirroring `Int(stringValue)`
 /// for the keys `AnyCodingKey` is built from.
 @inlinable

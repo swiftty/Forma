@@ -58,17 +58,15 @@ private func decodeUnkeyedValue<T>(
         try withReader(input) { reader throws(DecodingError) in
             try withUnsafeMutablePointer(to: &reader) { pointer throws(DecodingError) in
                 var parser = JSONParser(reader: pointer, options: options)
-                return try parser.container(body: {
-                    (container: inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T in
-                    do {
-                        return try body(&container)
-                    } catch let error as DecodingError {
-                        throw error
-                    } catch {
-                        throw .dataCorrupted(
-                            .init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
-                    }
-                })
+                var container = try parser.container()
+                do {
+                    return try body(&container)
+                } catch let error as DecodingError {
+                    throw error
+                } catch {
+                    throw .dataCorrupted(
+                        .init(codingPath: .init(), debugDescription: "Unexpected error: \(error)"))
+                }
             }
         }
     }
@@ -115,13 +113,19 @@ private struct DecodableInt: Decodable, Equatable {
 // MARK: - Cases
 
 private let testCases = [
-    // MARK: Variadic decode
-
     UnkeyedDecodingCase("single type") {
         let input = #"[42]"#
         let result = try decodeUnkeyedValue(in: input) { container in
-            _ = try container.decode(to: { (a: Int) in a }, (0, .decode(Int.self)))
-            return 42
+            var first: Int?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    first = try container.decodeField(field, as: Int.self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return try first.orDataCorrupted()
         }
         #expect(result == 42)
     },
@@ -129,16 +133,30 @@ private let testCases = [
     UnkeyedDecodingCase("multiple types") {
         let input = #"[1, "text", true, 2.5]"#
         let result = try decodeUnkeyedValue(in: input) { container in
-            _ = try container.decode(
-                to: { (a: Int, b: String, c: Bool, d: Double) in (a, b, c, d) },
-                (
-                    (0, .decode(Int.self)),
-                    (1, .decode(String.self)),
-                    (2, .decode(Bool.self)),
-                    (3, .decode(Double.self)),
-                ),
+            var a: Int?
+            var b: String?
+            var c: Bool?
+            var d: Double?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    a = try container.decodeField(field, as: Int.self)
+                case 1:
+                    b = try container.decodeField(field, as: String.self)
+                case 2:
+                    c = try container.decodeField(field, as: Bool.self)
+                case 3:
+                    d = try container.decodeField(field, as: Double.self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return (
+                try a.orDataCorrupted(),
+                try b.orDataCorrupted(),
+                try c.orDataCorrupted(),
+                try d.orDataCorrupted(),
             )
-            return (1, "text", true, 2.5)
         }
         #expect(result.0 == 1)
         #expect(result.1 == "text")
@@ -156,12 +174,19 @@ private let testCases = [
             ]
             """#
         let result = try decodeUnkeyedValue(in: input) { container in
-            try container.decode(
-                to: { (a: Int, b: String) in (a, b) },
-                (
-                    (0, .decode(Int.self)),
-                    (1, .decode(String.self)),
-                ), )
+            var a: Int?
+            var b: String?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    a = try container.decodeField(field, as: Int.self)
+                case 1:
+                    b = try container.decodeField(field, as: String.self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted())
         }
         #expect(result.0 == 1)
         #expect(result.1 == "text")
@@ -170,16 +195,70 @@ private let testCases = [
     UnkeyedDecodingCase("collections") {
         let input = #"[ [ 1 , 2 , 3 ] , [ 4 ] ]"#
         let result = try decodeUnkeyedValue(in: input) { container in
-            _ = try container.decode(
-                to: { (a: [Int], b: [Int]) in (a, b) },
-                (
-                    (0, .decode([Int].self)),
-                    (1, .decode([Int].self)),
-                ), )
-            return ([1, 2, 3], [4])
+            var a: [Int]?
+            var b: [Int]?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    a = try container.decodeField(field, as: [Int].self)
+                case 1:
+                    b = try container.decodeField(field, as: [Int].self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return (try a.orDataCorrupted(), try b.orDataCorrupted())
         }
         #expect(result.0 == [1, 2, 3])
         #expect(result.1 == [4])
+    },
+
+    UnkeyedDecodingCase("skips elements that are not decoded") {
+        let input = #"[1, "ignored", {"nested": true}]"#
+        let result = try decodeUnkeyedValue(in: input) { container in
+            var first: Int?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    first = try container.decodeField(field, as: Int.self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return try first.orDataCorrupted()
+        }
+        #expect(result == 1)
+    },
+
+    UnkeyedDecodingCase("skips an unconsumed field on the next nextField") {
+        let input = #"[1, "ignored", 3]"#
+        let result = try decodeUnkeyedValue(in: input) { container in
+            var values: [Int] = []
+            while let field = try container.nextField() {
+                if field.index != 1 {
+                    values.append(try container.decodeField(field, as: Int.self))
+                }
+            }
+            return values
+        }
+        #expect(result == [1, 3])
+    },
+
+    UnkeyedDecodingCase("decodes nested Decodable values") {
+        let input = #"[7]"#
+        let result = try decodeUnkeyedValue(in: input) { container in
+            var first: DecodableInt?
+            while let field = try container.nextField() {
+                switch field.index {
+                case 0:
+                    first = try container.decodeField(field, as: DecodableInt.self)
+                default:
+                    try container.skipField(field)
+                }
+            }
+            return try first.orDataCorrupted()
+        }
+        #expect(result == DecodableInt(value: 7))
     },
 
     // MARK: Errors
@@ -189,12 +268,10 @@ private let testCases = [
         input: #"[1, "text"]"#,
         expecting: .typeMismatch(expected: "Int"),
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int, b: Int) in (a, b) },
-            (
-                (0, .decode(Int.self)),
-                (1, .decode(Int.self)),
-            ), )
+        var values: [Int] = []
+        while let field = try container.nextField() {
+            values.append(try container.decodeField(field, as: Int.self))
+        }
     },
 
     unkeyedDecodingErrorCase(
@@ -202,12 +279,10 @@ private let testCases = [
         input: #"[1, 2"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int, b: Int) in (a, b) },
-            (
-                (0, .decode(Int.self)),
-                (1, .decode(Int.self)),
-            ), )
+        var values: [Int] = []
+        while let field = try container.nextField() {
+            values.append(try container.decodeField(field, as: Int.self))
+        }
     },
 
     unkeyedDecodingErrorCase(
@@ -215,10 +290,10 @@ private let testCases = [
         input: #"1"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            (0, .decode(Int.self)),
-        )
+        var values: [Int] = []
+        while let field = try container.nextField() {
+            values.append(try container.decodeField(field, as: Int.self))
+        }
     },
 
     unkeyedDecodingErrorCase(
@@ -226,14 +301,49 @@ private let testCases = [
         input: #"[]"#,
         expecting: .dataCorrupted,
     ) { container in
-        _ = try container.decode(
-            to: { (a: Int) in a },
-            (0, .decode(Int.self)),
-        )
+        var first: Int?
+        while let field = try container.nextField() {
+            first = try container.decodeField(field, as: Int.self)
+        }
+        _ = try first.orDataCorrupted()
     },
 ]
 
 @Test(arguments: testCases)
-private func `test unkeyed variadic decode`(_ testCase: UnkeyedDecodingCase) {
+private func `test unkeyed field decode`(_ testCase: UnkeyedDecodingCase) {
     testCase.verify()
+}
+
+@Test
+private func `unkeyed type mismatch reports the element index in the coding path`() {
+    do {
+        _ = try decodeUnkeyedValue(in: #"[1, "text"]"#) { container in
+            var values: [Int] = []
+            while let field = try container.nextField() {
+                values.append(try container.decodeField(field, as: Int.self))
+            }
+            return values
+        }
+        Issue.record("Expected typeMismatch")
+    } catch {
+        guard case .typeMismatch(let type, let context) = error, type == Int.self else {
+            Issue.record("Expected typeMismatch, received \(error)")
+            return
+        }
+        #expect(context.codingPath.components == [.index(1)])
+    }
+}
+
+@Test
+private func `unkeyed codingPath appending index returns the element path`() throws {
+    let result = try decodeUnkeyedValue(in: #"["x"]"#) { container in
+        var first: String?
+        while let field = try container.nextField() {
+            #expect(field.index == 0)
+            #expect(container.codingPath(appending: field.index).components == [.index(0)])
+            first = try container.decodeField(field, as: String.self)
+        }
+        return try first.orDataCorrupted()
+    }
+    #expect(result == "x")
 }

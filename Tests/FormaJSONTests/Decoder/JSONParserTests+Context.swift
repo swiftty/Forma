@@ -112,16 +112,25 @@ private struct ContextualUnkeyedPair: Decodable, Equatable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout ScaleContext,
     ) throws(DecodingError) {
-        self = try decoder.container(body: { container throws(DecodingError) in
-            try container.decode(
-                with: &context,
-                to: ContextualUnkeyedPair.init,
-                (
-                    (0, .decode(ContextualInt.self)),
-                    (1, .decode(ContextualInt.self)),
-                ),
-            )
-        })
+        var container = try decoder.container()
+
+        var a: ContextualInt?
+        var b: ContextualInt?
+        while let field = try container.nextField() {
+            switch field.index {
+            case 0:
+                a = try container.decodeField(field, as: ContextualInt.self, with: &context)
+            case 1:
+                b = try container.decodeField(field, as: ContextualInt.self, with: &context)
+            default:
+                try container.skipField(field)
+            }
+        }
+
+        self = ContextualUnkeyedPair(
+            a: try a.orDataCorrupted(),
+            b: try b.orDataCorrupted(),
+        )
     }
 }
 

@@ -161,10 +161,8 @@ public protocol Decoder: ~Escapable {
         keyedBy type: Key.Type
     ) throws(DecodingError) -> AnyKeyedDecodingContainer<Key>
 
-    @_lifetime(self: copy self)
-    mutating func container<T: ~Copyable>(
-        body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
-    ) throws(DecodingError) -> T
+    @_lifetime(copy self)
+    mutating func container() throws(DecodingError) -> AnyUnkeyedDecodingContainer
 }
 
 // MARK: - context-free decoding
@@ -180,6 +178,18 @@ public extension Decoder where Self: ~Escapable {
         body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
     ) throws(DecodingError) -> T {
         var container = try container(keyedBy: type)
+        return try body(&container)
+    }
+
+    /// Calls `body` with the unkeyed container for the decoded array.
+    ///
+    /// This closure-based form is a convenience over ``container()``
+    /// for code that decodes the container as a whole.
+    @_lifetime(self: copy self)
+    mutating func container<T: ~Copyable>(
+        body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
+    ) throws(DecodingError) -> T {
+        var container = try container()
         return try body(&container)
     }
 
@@ -400,43 +410,98 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
 
 }
 
-// MARK: - JSONUnkeyedDecodingContainer
+// MARK: - UnkeyedDecodingContainer
+
+/// An element yielded while iterating an unkeyed decoding container.
+public struct UnkeyedDecodingField {
+    /// The position of the element in the array, starting at 0.
+    @inlinable
+    public var index: Int {
+        _index
+    }
+
+    @usableFromInline
+    package let _index: Int
+
+    @usableFromInline
+    package init(index: Int) {
+        self._index = index
+    }
+}
 
 /// A container of ordered values, such as the elements of a JSON array.
 ///
-/// Values are decoded as a pack of ``ContainerValueDecoder`` values, one per
-/// index, and passed to a closure that builds the result.
+/// Iterate the elements with ``nextField()``, decode them with
+/// ``decodeField(_:as:)``, and skip the ones that are not needed with
+/// ``skipField(_:)``.
 public protocol UnkeyedDecodingContainer: ~Escapable {
 
     /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
-    @_lifetime(self: copy self)
-    mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
-        with context: inout Context,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
-    ) throws(DecodingError) -> U
+    /// Returns the coding path of the value at `index`: this container's
+    /// `codingPath` with `index` appended.
+    ///
+    /// Use it to report errors for elements that were not decoded, such as
+    /// passing the path of a missing required element as the `codingPath`
+    /// of `Optional.orDataCorrupted(codingPath:debugDescription:)`.
+    func codingPath(appending index: Int) -> CodingPath
 
+    /// Returns the next element in the source, or `nil` when the container is
+    /// exhausted.
     @_lifetime(self: copy self)
-    mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U
+    mutating func nextField() throws(DecodingError) -> UnkeyedDecodingField?
+
+    /// Skips the value of `field` without decoding it.
+    @_lifetime(self: copy self)
+    mutating func skipField(_ field: UnkeyedDecodingField) throws(DecodingError)
+
+    /// Decodes the value of `field` as `Value`.
+    @_lifetime(self: copy self)
+    mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: UnkeyedDecodingField,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context
 }
 
 extension UnkeyedDecodingContainer where Self: ~Escapable {
 
     @inlinable
     @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func decode<each T, U: ~Copyable>(
-        to body: (repeat each T) -> U,
-        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Void>)),
-    ) throws(DecodingError) -> U {
-        var context: Void = ()
-        return try decode(with: &context, to: body, (repeat each props))
+    public func codingPath(appending index: Int) -> CodingPath {
+        codingPath.appending(.index(index))
     }
+
+    /// Decodes the value of `field` as `Value` for context-free types.
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable>(
+        _ field: UnkeyedDecodingField,
+        as type: Value.Type,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Void {
+        var context: Void = ()
+        return try decodeField(field, as: type, with: &context)
+    }
+
+    /// Decodes the value of `field` as `Value` for context-free types while
+    /// another decoding context is in scope.
+    @inlinable
+    @inline(always)
+    @_disfavoredOverload
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: UnkeyedDecodingField,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Void {
+        try decodeField(field, as: type)
+    }
+
 }
 
 /// A type-erased unkeyed decoding container.
@@ -460,13 +525,29 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func decode<Context: ~Copyable & ~Escapable, each T, U: ~Copyable>(
-        with context: inout Context,
-        to body: (repeat each T) -> U,
-        _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
-    ) throws(DecodingError) -> U {
-        try inner.decode(with: &context, to: body, (repeat each props))
+    public mutating func nextField() throws(DecodingError) -> UnkeyedDecodingField? {
+        try inner.nextField()
     }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func skipField(_ field: UnkeyedDecodingField) throws(DecodingError) {
+        try inner.skipField(field)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField<Value: Decodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ field: UnkeyedDecodingField,
+        as type: Value.Type,
+        with context: inout Context,
+    ) throws(DecodingError) -> Value
+    where Value.DecodingContext == Context {
+        try inner.decodeField(field, as: type, with: &context)
+    }
+
 }
 
 // MARK: - primitive types

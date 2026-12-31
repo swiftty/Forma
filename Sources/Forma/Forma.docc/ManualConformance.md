@@ -66,19 +66,31 @@ context. `skipField(_:)` skips a field without decoding its value.
 
 ## Decode unkeyed values
 
-An ``UnkeyedDecodingContainer`` pairs each element with its index:
+An ``UnkeyedDecodingContainer`` iterates the elements of an array in
+order, one field at a time:
 
 ```swift
-let (first, second) = try decoder.container { container throws(DecodingError) in
-    try container.decode(
-        to: { (first: Int, second: String) in (first, second) },
-        (
-            (0, .decode(Int.self)),
-            (1, .decode(String.self)),
-        )
-    )
+var container = try decoder.container()
+var first: Int?
+var second: String?
+while let field = try container.nextField() {
+    switch field.index {
+    case 0:
+        first = try container.decodeField(field, as: Int.self)
+    case 1:
+        second = try container.decodeField(field, as: String.self)
+    default:
+        try container.skipField(field)
+    }
 }
+let (first, second) = (
+    try first.orDataCorrupted(codingPath: container.codingPath(appending: 0)),
+    try second.orDataCorrupted(codingPath: container.codingPath(appending: 1)),
+)
 ```
+
+`decodeField(_:as:)` has a `with:` overload for types that use a decoding
+context, just like the keyed container.
 
 ## Encode a structure
 
