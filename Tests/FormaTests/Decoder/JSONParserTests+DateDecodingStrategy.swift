@@ -6,6 +6,7 @@
     import struct Foundation.TimeZone
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum DateKey: String, CodingKey {
         case date

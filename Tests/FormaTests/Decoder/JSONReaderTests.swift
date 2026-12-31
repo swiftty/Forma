@@ -1,6 +1,7 @@
 #if SupportJSON
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     /// Runs `body` while the UTF-8 bytes of `string` are valid.
     ///

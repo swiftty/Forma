@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum TestKeys: String, CodingKey {
         case first

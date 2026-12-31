@@ -111,8 +111,8 @@ extension User: Decodable {
 ## Documentation
 
 The documentation is written with DocC. Each module has its own catalog
-(`Forma`, `FormaCore`, `FormaMacros`); the following script builds them and
-merges the archives into one:
+(`Forma`, `FormaCore`, `FormaJSON`, `FormaMacros`); the following script builds
+them and merges the archives into one:
 
 ```sh
 Scripts/generate-documentation.sh

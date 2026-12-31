@@ -2,6 +2,7 @@
     import struct Foundation.Data
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum DataKey: String, CodingKey {
         case payload

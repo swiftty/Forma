@@ -38,6 +38,10 @@ let package = Package(
             dependencies: [
                 "FormaCore",
                 .target(
+                    name: "FormaJSON",
+                    condition: .when(traits: ["SupportJSON"]),
+                ),
+                .target(
                     name: "FormaMacros",
                     condition: .when(traits: ["Macros"]),
                 ),
@@ -48,6 +52,16 @@ let package = Package(
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes")
+            ],
+        ),
+        .target(
+            name: "FormaJSON",
+            dependencies: [
+                "FormaCore",
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+                .enableExperimentalFeature("Lifetimes"),
             ],
         ),
         .target(
@@ -75,7 +89,13 @@ let package = Package(
         // MARK: -
         .testTarget(
             name: "FormaTests",
-            dependencies: ["FormaCore"],
+            dependencies: [
+                "FormaCore",
+                .target(
+                    name: "FormaJSON",
+                    condition: .when(traits: ["SupportJSON"]),
+                ),
+            ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes"),

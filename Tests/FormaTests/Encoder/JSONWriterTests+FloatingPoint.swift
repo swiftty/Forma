@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum FloatingPointKind: Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case float16

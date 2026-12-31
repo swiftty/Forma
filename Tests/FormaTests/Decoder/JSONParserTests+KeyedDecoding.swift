@@ -2,6 +2,7 @@
     import CoreGraphics
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum Key: String, CodingKey {
         case a

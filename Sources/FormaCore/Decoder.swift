@@ -224,7 +224,7 @@ extension Decoder where Self: ~Escapable {
     /// decoder is written back afterwards, also when `body` throws.
     @usableFromInline
     @_lifetime(self: copy self)
-    mutating func withAnyDecoder<R: ~Copyable, E: Error>(
+    package mutating func withAnyDecoder<R: ~Copyable, E: Error>(
         _ body: (inout any Decoder & ~Escapable) throws(E) -> R
     ) throws(E) -> R {
         var erased: any Decoder & ~Escapable = self
@@ -361,52 +361,14 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         inner.codingPath
     }
 
-    #if SupportJSON
-        /// The concrete containers the JSON decoder vends.
-        ///
-        /// Storing them directly instead of behind an existential lets the
-        /// client specialize the pack expansion. The deferred container is
-        /// only used by discriminated decoding.
-        @usableFromInline
-        enum Inner: ~Escapable {
-            case json(JSONKeyedDecodingContainer<Key>)
-            case deferred(DeferredJSONKeyedDecodingContainer<Key>)
+    @usableFromInline
+    var inner: any KeyedDecodingContainer<Key> & ~Escapable
 
-            @inlinable
-            var codingPath: CodingPath {
-                switch self {
-                case .json(let container):
-                    return container.codingPath
-                case .deferred(let container):
-                    return container.codingPath
-                }
-            }
-        }
-
-        @usableFromInline
-        var inner: Inner
-
-        @usableFromInline
-        @_lifetime(copy container)
-        init(_ container: consuming JSONKeyedDecodingContainer<Key>) {
-            self.inner = .json(container)
-        }
-
-        @usableFromInline
-        @_lifetime(copy container)
-        init(_ container: consuming DeferredJSONKeyedDecodingContainer<Key>) {
-            self.inner = .deferred(container)
-        }
-    #else
-        @usableFromInline
-        var inner: any KeyedDecodingContainer<Key> & ~Escapable
-
-        @usableFromInline
-        @_lifetime(copy container)
-        package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
-            self.inner = container
-        }
-    #endif
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any KeyedDecodingContainer<Key> & ~Escapable) {
+        self.inner = container
+    }
 
     @inlinable
     @inline(always)
@@ -416,16 +378,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         to body: (repeat each T) -> U,
         _ props: (repeat (key: Key, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
-        #if SupportJSON
-            switch inner {
-            case .json(var container):
-                return try container.decode(with: &context, to: body, (repeat each props))
-            case .deferred(var container):
-                return try container.decode(with: &context, to: body, (repeat each props))
-            }
-        #else
-            try inner.decode(with: &context, to: body, (repeat each props))
-        #endif
+        try inner.decode(with: &context, to: body, (repeat each props))
     }
 
     @inlinable
@@ -438,16 +391,7 @@ public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<
         to body: (Discriminator, inout AnyKeyedDecodingContainer<Key>, inout Context) throws(DecodingError) -> Result,
     ) throws(DecodingError) -> Result
     where Discriminator.DecodingContext == Context {
-        #if SupportJSON
-            switch inner {
-            case .json(var container):
-                return try container.decode(with: &context, type, forKey: key, to: body)
-            case .deferred(var container):
-                return try container.decode(with: &context, type, forKey: key, to: body)
-            }
-        #else
-            try inner.decode(with: &context, type, forKey: key, to: body)
-        #endif
+        try inner.decode(with: &context, type, forKey: key, to: body)
     }
 }
 
@@ -499,27 +443,14 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
         inner.codingPath
     }
 
-    #if SupportJSON
-        // See ``AnyKeyedDecodingContainer``: storing the concrete container
-        // lets the client specialize the pack expansion.
-        @usableFromInline
-        var inner: JSONUnkeyedContainer
+    @usableFromInline
+    var inner: any UnkeyedDecodingContainer & ~Escapable
 
-        @usableFromInline
-        @_lifetime(copy container)
-        init(_ container: consuming JSONUnkeyedContainer) {
-            self.inner = container
-        }
-    #else
-        @usableFromInline
-        var inner: any UnkeyedDecodingContainer & ~Escapable
-
-        @usableFromInline
-        @_lifetime(copy container)
-        package init(_ container: consuming any UnkeyedDecodingContainer & ~Escapable) {
-            self.inner = container
-        }
-    #endif
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any UnkeyedDecodingContainer & ~Escapable) {
+        self.inner = container
+    }
 
     @inlinable
     @inline(always)
@@ -529,9 +460,6 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
         to body: (repeat each T) -> U,
         _ props: (repeat (index: Int, value: ContainerValueDecoder<each T, Context>)),
     ) throws(DecodingError) -> U {
-        // Calling through the stored container directly keeps the concrete
-        // JSON implementation statically dispatched (and avoids copying a
-        // lifetime-dependent value out of `self`).
         try inner.decode(with: &context, to: body, (repeat each props))
     }
 }

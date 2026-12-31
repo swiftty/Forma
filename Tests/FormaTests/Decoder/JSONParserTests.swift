@@ -2,6 +2,7 @@
     import Testing
     import Foundation
     @testable import FormaCore
+    @testable import FormaJSON
 
     // MARK: - Decoded values
 

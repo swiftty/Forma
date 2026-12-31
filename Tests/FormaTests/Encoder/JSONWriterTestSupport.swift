@@ -1,5 +1,6 @@
 #if SupportJSON
     @testable import FormaCore
+    @testable import FormaJSON
 
     /// Runs `body` with a writer over a buffer owned by this function.
     func withWriter<R>(
@@ -16,7 +17,7 @@
     /// Runs `body` with a generator over a buffer owned by this function.
     func withGenerator<R>(
         capacity: Int = 64,
-        options: FormaCore.JSONEncoder.Options = .init(),
+        options: FormaJSON.JSONEncoder.Options = .init(),
         _ body: (inout JSONGenerator) throws -> R,
     ) rethrows -> R {
         var buffer = JSONBuffer(capacity: capacity)

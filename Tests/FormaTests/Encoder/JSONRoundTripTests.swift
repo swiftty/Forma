@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private struct RoundTripRecord: FormaCore::Encodable, FormaCore::Decodable, Equatable {
         let id: Int
@@ -63,16 +64,16 @@
     /// Encodes `value` with `JSONEncoder` and decodes it back with `JSONDecoder`.
     private func roundTrip<T>(
         _ value: T,
-        encodeOptions: FormaCore::JSONEncoder.Options = .init(),
-        decodeOptions: FormaCore::JSONDecoder.Options = .init(),
+        encodeOptions: FormaJSON::JSONEncoder.Options = .init(),
+        decodeOptions: FormaJSON::JSONDecoder.Options = .init(),
     ) throws -> T
     where
         T: FormaCore::Encodable & FormaCore::Decodable & Equatable,
         T.EncodingContext == Void,
         T.DecodingContext == Void
     {
-        let data = try FormaCore::JSONEncoder(options: encodeOptions).encode(value)
-        return try FormaCore::JSONDecoder(options: decodeOptions).decode(T.self, from: data)
+        let data = try FormaJSON::JSONEncoder(options: encodeOptions).encode(value)
+        return try FormaJSON::JSONDecoder(options: decodeOptions).decode(T.self, from: data)
     }
 
     @Suite

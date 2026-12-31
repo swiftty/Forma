@@ -1,6 +1,7 @@
 #if SupportJSON
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private func parseString(
         _ input: String,

@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum IntegerKind: Sendable, Hashable, CaseIterable, CustomStringConvertible {
         case int8

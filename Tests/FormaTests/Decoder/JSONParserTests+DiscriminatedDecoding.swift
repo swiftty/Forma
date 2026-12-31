@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     import FormaCore
+    @testable import FormaJSON
 
     private struct Meta: Decodable, Equatable {
         var tag: String

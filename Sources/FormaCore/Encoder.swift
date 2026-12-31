@@ -178,29 +178,14 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         inner.codingPath
     }
 
-    #if SupportJSON
-        // The JSON container is stored directly instead of behind an
-        // existential: existential dispatch prevents the client from
-        // specializing the pack expansion, which costs a runtime tuple
-        // metadata lookup per encoded property.
-        @usableFromInline
-        var inner: JSONKeyedEncodingContainer<Key>
+    @usableFromInline
+    var inner: any KeyedEncodingContainer<Key> & ~Escapable
 
-        @usableFromInline
-        @_lifetime(copy container)
-        init(_ container: consuming JSONKeyedEncodingContainer<Key>) {
-            self.inner = container
-        }
-    #else
-        @usableFromInline
-        var inner: any KeyedEncodingContainer<Key> & ~Escapable
-
-        @usableFromInline
-        @_lifetime(copy container)
-        package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
-            self.inner = container
-        }
-    #endif
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
+        self.inner = container
+    }
 
     @inlinable
     @inline(always)
@@ -209,18 +194,7 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
         _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError) {
-        #if SupportJSON
-            // The concrete container specializes the pack expansion, so the
-            // whole pack can be forwarded at once (which also keeps key
-            // sorting working).
-            try inner.encode(with: &context, (repeat each props))
-        #else
-            // Forward one property at a time. Passing the whole pack across
-            // the existential boundary forces the runtime to look up the
-            // tuple metadata of the pack element on every call, which is
-            // measurable.
-            repeat try inner.encode(with: &context, (each props))
-        #endif
+        try inner.encode(with: &context, (repeat each props))
     }
 
     @inlinable
@@ -274,27 +248,14 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
         inner.codingPath
     }
 
-    #if SupportJSON
-        // See ``AnyKeyedEncodingContainer``: storing the concrete container
-        // lets the client specialize the pack expansion.
-        @usableFromInline
-        var inner: JSONUnkeyedEncodingContainer
+    @usableFromInline
+    var inner: any UnkeyedEncodingContainer & ~Escapable
 
-        @usableFromInline
-        @_lifetime(copy container)
-        init(_ container: consuming JSONUnkeyedEncodingContainer) {
-            self.inner = container
-        }
-    #else
-        @usableFromInline
-        var inner: any UnkeyedEncodingContainer & ~Escapable
-
-        @usableFromInline
-        @_lifetime(copy container)
-        package init(_ container: consuming any UnkeyedEncodingContainer & ~Escapable) {
-            self.inner = container
-        }
-    #endif
+    @usableFromInline
+    @_lifetime(copy container)
+    package init(_ container: consuming any UnkeyedEncodingContainer & ~Escapable) {
+        self.inner = container
+    }
 
     @inlinable
     @inline(always)

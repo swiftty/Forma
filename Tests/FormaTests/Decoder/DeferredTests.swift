@@ -2,6 +2,7 @@
     import Foundation
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     /// A recursive type whose children are decoded through `Deferred`.
     private struct Node: Decodable {
@@ -35,7 +36,7 @@
 
     @Test
     private func `deferred value resolves after decoding`() throws {
-        let values = try FormaCore.JSONDecoder().decode(Deferred<[Int]>.self, from: Data("[1, 2, 3]".utf8))
+        let values = try FormaJSON.JSONDecoder().decode(Deferred<[Int]>.self, from: Data("[1, 2, 3]".utf8))
         #expect(values.value == [1, 2, 3])
     }
 
@@ -61,13 +62,13 @@
 
     @Test
     private func `deferred non-optional value resolves`() throws {
-        let value = try FormaCore.JSONDecoder().decode(Deferred<Int>.self, from: Data("42".utf8))
+        let value = try FormaJSON.JSONDecoder().decode(Deferred<Int>.self, from: Data("42".utf8))
         #expect(value.value == 42)
     }
 
     @Test
     private func `deferred stored property without a property wrapper decodes`() throws {
-        let holder = try FormaCore.JSONDecoder().decode(
+        let holder = try FormaJSON.JSONDecoder().decode(
             DeferredHolder.self,
             from: Data(#"{"value": 7}"#.utf8),
         )
@@ -89,7 +90,7 @@
             json += "]}"
         }
 
-        let root = try FormaCore.JSONDecoder().decode(Node.self, from: Data(json.utf8))
+        let root = try FormaJSON.JSONDecoder().decode(Node.self, from: Data(json.utf8))
 
         // Walk the tree with an explicit stack: the decoded tree is as deep as
         // the input, so a recursive walk would defeat the purpose of the test.
@@ -106,7 +107,7 @@
     @Test
     private func `deferred decoding errors are reported`() {
         #expect(throws: FormaCore.DecodingError.self) {
-            try FormaCore.JSONDecoder().decode(Deferred<[Int]>.self, from: Data("{\"a\": 1}".utf8))
+            try FormaJSON.JSONDecoder().decode(Deferred<[Int]>.self, from: Data("{\"a\": 1}".utf8))
         }
     }
 #endif

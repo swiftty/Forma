@@ -2,6 +2,7 @@
     import Testing
     import Foundation
     @testable import FormaCore
+    @testable import FormaJSON
 
     private func parseInteger<T: FixedWidthInteger>(
         _ input: String,

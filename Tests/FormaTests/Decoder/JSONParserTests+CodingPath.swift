@@ -1,6 +1,7 @@
 #if SupportJSON
     import Testing
     @testable import FormaCore
+    @testable import FormaJSON
 
     private enum CodingPathKey: String, CodingKey {
         case a
