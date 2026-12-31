@@ -89,6 +89,16 @@ let package = Package(
             name: "FormaTests",
             dependencies: [
                 "FormaCore",
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+                .enableExperimentalFeature("Lifetimes"),
+            ],
+        ),
+        .testTarget(
+            name: "FormaJSONTests",
+            dependencies: [
+                "FormaCore",
                 "FormaJSON",
             ],
             swiftSettings: [
