@@ -1111,6 +1111,86 @@ public protocol UnkeyedDecodingContainer: ~Escapable {
         with context: inout Context,
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Context
+
+    /// Decodes the value of `field` as a primitive type.
+    ///
+    /// Non-generic overloads for the primitive types, so decoding them does
+    /// not go through the generic `decodeField(_:as:with:)` witness, whose
+    /// generic metadata lookup dominates small-array decoding. Containers
+    /// that do not specialize these fall back to the generic form.
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Bool.Type) throws(DecodingError) -> Bool
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int.Type) throws(DecodingError) -> Int
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int8.Type) throws(DecodingError) -> Int8
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int16.Type) throws(DecodingError)
+        -> Int16
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int32.Type) throws(DecodingError)
+        -> Int32
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int64.Type) throws(DecodingError)
+        -> Int64
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int128.Type) throws(DecodingError)
+        -> Int128
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt.Type) throws(DecodingError) -> UInt
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt8.Type) throws(DecodingError)
+        -> UInt8
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt16.Type) throws(DecodingError)
+        -> UInt16
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt32.Type) throws(DecodingError)
+        -> UInt32
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt64.Type) throws(DecodingError)
+        -> UInt64
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt128.Type) throws(DecodingError)
+        -> UInt128
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float.Type) throws(DecodingError)
+        -> Float
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Double.Type) throws(DecodingError)
+        -> Double
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: CGFloat.Type) throws(DecodingError)
+        -> CGFloat
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float16.Type) throws(DecodingError)
+        -> Float16
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: String.Type) throws(DecodingError)
+        -> String
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Date.Type) throws(DecodingError) -> Date
+
+    @_lifetime(self: copy self)
+    mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Data.Type) throws(DecodingError) -> Data
 }
 
 extension UnkeyedDecodingContainer where Self: ~Escapable {
@@ -1147,6 +1227,202 @@ extension UnkeyedDecodingContainer where Self: ~Escapable {
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Void {
         try decodeField(field, as: type)
+    }
+
+    // MARK: - primitive field overloads
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    mutating func _decodePrimitiveFieldDefault<Value: Decodable & ~Copyable>(
+        _ field: consuming UnkeyedDecodingField,
+        as type: Value.Type,
+    ) throws(DecodingError) -> Value where Value.DecodingContext == Void {
+        var context: Void = ()
+        return try decodeField(field, as: type, with: &context)
+    }
+
+    /// Default primitive `decodeField` implementations, falling back to the
+    /// generic form. Containers that decode primitives directly override
+    /// these.
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Bool.Type) throws(DecodingError)
+        -> Bool
+    {
+        try _decodePrimitiveFieldDefault(field, as: Bool.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int.Type) throws(DecodingError)
+        -> Int
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int8.Type) throws(DecodingError)
+        -> Int8
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int8.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int16.Type) throws(DecodingError)
+        -> Int16
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int16.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int32.Type) throws(DecodingError)
+        -> Int32
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int32.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int64.Type) throws(DecodingError)
+        -> Int64
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int64.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int128.Type)
+        throws(DecodingError) -> Int128
+    {
+        try _decodePrimitiveFieldDefault(field, as: Int128.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt.Type) throws(DecodingError)
+        -> UInt
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt8.Type) throws(DecodingError)
+        -> UInt8
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt8.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt16.Type)
+        throws(DecodingError) -> UInt16
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt16.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt32.Type)
+        throws(DecodingError) -> UInt32
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt32.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt64.Type)
+        throws(DecodingError) -> UInt64
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt64.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt128.Type)
+        throws(DecodingError) -> UInt128
+    {
+        try _decodePrimitiveFieldDefault(field, as: UInt128.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float.Type) throws(DecodingError)
+        -> Float
+    {
+        try _decodePrimitiveFieldDefault(field, as: Float.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Double.Type)
+        throws(DecodingError) -> Double
+    {
+        try _decodePrimitiveFieldDefault(field, as: Double.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: CGFloat.Type)
+        throws(DecodingError) -> CGFloat
+    {
+        try _decodePrimitiveFieldDefault(field, as: CGFloat.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float16.Type)
+        throws(DecodingError) -> Float16
+    {
+        try _decodePrimitiveFieldDefault(field, as: Float16.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: String.Type)
+        throws(DecodingError) -> String
+    {
+        try _decodePrimitiveFieldDefault(field, as: String.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Date.Type) throws(DecodingError)
+        -> Date
+    {
+        try _decodePrimitiveFieldDefault(field, as: Date.self)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Data.Type) throws(DecodingError)
+        -> Data
+    {
+        try _decodePrimitiveFieldDefault(field, as: Data.self)
     }
 
 }
@@ -1193,6 +1469,188 @@ public struct AnyUnkeyedDecodingContainer: UnkeyedDecodingContainer, ~Escapable 
     ) throws(DecodingError) -> Value
     where Value.DecodingContext == Context {
         try inner.decodeField(field, as: type, with: &context)
+    }
+
+    // MARK: - primitive field overloads
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Bool.Type) throws(DecodingError)
+        -> Bool
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int.Type) throws(DecodingError)
+        -> Int
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int8.Type) throws(DecodingError)
+        -> Int8
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int16.Type) throws(DecodingError)
+        -> Int16
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int32.Type) throws(DecodingError)
+        -> Int32
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int64.Type) throws(DecodingError)
+        -> Int64
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Int128.Type)
+        throws(DecodingError) -> Int128
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt.Type) throws(DecodingError)
+        -> UInt
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt8.Type) throws(DecodingError)
+        -> UInt8
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt16.Type)
+        throws(DecodingError) -> UInt16
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt32.Type)
+        throws(DecodingError) -> UInt32
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt64.Type)
+        throws(DecodingError) -> UInt64
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: UInt128.Type)
+        throws(DecodingError) -> UInt128
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float.Type) throws(DecodingError)
+        -> Float
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Double.Type)
+        throws(DecodingError) -> Double
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: CGFloat.Type)
+        throws(DecodingError) -> CGFloat
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Float16.Type)
+        throws(DecodingError) -> Float16
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: String.Type)
+        throws(DecodingError) -> String
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Date.Type) throws(DecodingError)
+        -> Date
+    {
+        try inner.decodeField(field, as: type)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func decodeField(_ field: consuming UnkeyedDecodingField, as type: Data.Type) throws(DecodingError)
+        -> Data
+    {
+        try inner.decodeField(field, as: type)
     }
 
 }
