@@ -205,6 +205,31 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
     @usableFromInline
     var cachedCodingPath: CodingPath
 
+    #if DEBUG
+
+        @usableFromInline
+        struct Token: ~Copyable, ~Escapable {
+            // Debug-only trap: an unconditional `deinit` (and the `consume()`
+            // call in `finish()` that suppresses it) makes the container
+            // non-trivially destructible and measurably slows release
+            // encoding, so the detection is compiled out of release builds.
+            deinit {
+                fatalError(
+                    "AnyKeyedEncodingContainer was dropped without calling finish()."
+                )
+            }
+
+            @usableFromInline
+            package consuming func consume() {
+                discard self
+            }
+        }
+
+        @usableFromInline
+        var token = Token()
+
+    #endif
+
     @usableFromInline
     @_lifetime(copy container)
     package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Copyable & ~Escapable) {
@@ -228,6 +253,11 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
     @inlinable
     @inline(always)
     public consuming func finish() throws(EncodingError) {
+        // Consume the token first so a throw in `inner.finish()` does not
+        // trap in `Token.deinit` (debug).
+        #if DEBUG
+            token.consume()
+        #endif
         let inner = consume self.inner
         try inner.finish()
     }
@@ -313,6 +343,31 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, 
     @usableFromInline
     var cachedCodingPath: CodingPath
 
+    #if DEBUG
+
+        @usableFromInline
+        struct Token: ~Copyable, ~Escapable {
+            // Debug-only trap: an unconditional `deinit` (and the `consume()`
+            // call in `finish()` that suppresses it) makes the container
+            // non-trivially destructible and measurably slows release
+            // encoding, so the detection is compiled out of release builds.
+            deinit {
+                fatalError(
+                    "AnyUnkeyedEncodingContainer was dropped without calling finish()."
+                )
+            }
+
+            @usableFromInline
+            package consuming func consume() {
+                discard self
+            }
+        }
+
+        @usableFromInline
+        var token = Token()
+
+    #endif
+
     @usableFromInline
     @_lifetime(copy container)
     package init(_ container: consuming any UnkeyedEncodingContainer & ~Copyable & ~Escapable) {
@@ -343,6 +398,11 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, 
     @inlinable
     @inline(always)
     public consuming func finish() throws(EncodingError) {
+        // Consume the token first so a throw in `inner.finish()` does not
+        // trap in `Token.deinit` (debug).
+        #if DEBUG
+            token.consume()
+        #endif
         let inner = consume self.inner
         try inner.finish()
     }

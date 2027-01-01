@@ -498,7 +498,7 @@ struct JSONGeneratorTests {
     func `test container keyedBy, writes an empty object`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                var container = try generator.container(keyedBy: TestKeys.self)
+                let container = try generator.container(keyedBy: TestKeys.self)
                 try container.finish()
             } == "{}"
         )
