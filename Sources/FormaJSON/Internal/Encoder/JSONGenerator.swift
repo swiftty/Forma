@@ -132,6 +132,25 @@ extension JSONGenerator.Session {
 }
 
 extension JSONGenerator {
+    /// The sort key and original index of one object entry.
+    ///
+    /// Sorting a concrete, non-generic array is much faster than sorting the
+    /// full entries, whose element type is generic over the key and value.
+    @usableFromInline
+    struct SortedEntry {
+        @usableFromInline
+        var key: String
+
+        @usableFromInline
+        var index: Int
+
+        @inlinable
+        init(key: String, index: Int) {
+            self.key = key
+            self.index = index
+        }
+    }
+
     @inlinable
     mutating func encode<T>(
         _ value: borrowing T,
@@ -204,7 +223,11 @@ extension JSONGenerator {
     ) throws(EncodingError)
     where Entries.Element == (key: Key, value: Value) {
         if session.isSortedKeys {
-            var converted: [(key: Key, element: Value, codingKey: AnyCodingKey?, sortKey: String)] = []
+            var converted: [(key: Key, element: Value, codingKey: AnyCodingKey?)] = []
+            var sortKeys: [SortedEntry] = []
+            let count = entries.underestimatedCount
+            converted.reserveCapacity(count)
+            sortKeys.reserveCapacity(count)
             for (key, element) in entries {
                 // The `String` fast path in `encodeObjectEntry` needs no
                 // conversion, and its sort key is the string itself.
@@ -213,16 +236,20 @@ extension JSONGenerator {
                     session.isDefaultKeyStrategy && stringKey != nil
                     ? nil
                     : session.convertedKey(key.codingKey)
+                let sortKey =
+                    codingKey?.stringValue ?? stringKey ?? key.codingKey.stringValue
+                sortKeys.append(SortedEntry(key: sortKey, index: converted.count))
                 converted.append(
                     (
                         key: key,
                         element: element,
                         codingKey: codingKey,
-                        sortKey: codingKey?.stringValue ?? stringKey ?? key.codingKey.stringValue,
                     )
                 )
             }
-            for entry in converted.sorted(by: { $0.sortKey < $1.sortKey }) {
+            sortKeys.sort(by: { $0.key < $1.key })
+            for sortEntry in sortKeys {
+                let entry = converted[sortEntry.index]
                 try encodeObjectEntry(
                     key: entry.key,
                     codingKey: entry.codingKey,

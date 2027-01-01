@@ -184,6 +184,13 @@ let benchmarks: @Sendable () -> Void = {
     do {
         let sortedKeysOptions = FormaJSON::JSONEncoder.Options(outputFormatting: .sortedKeys)
 
+        Benchmark("FormaEncoder recordArray sortedKeys", configuration: config) { benchmark in
+            for _ in benchmark.scaledIterations {
+                let result = try! FormaJSON::JSONEncoder(options: sortedKeysOptions).encode(recordArray)
+                blackHole(result)
+            }
+        }
+
         Benchmark("FormaEncoder intDictionary sortedKeys", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
                 let result = try! FormaJSON::JSONEncoder(options: sortedKeysOptions).encode(intDictionary)

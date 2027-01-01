@@ -67,6 +67,15 @@ struct JSONBuffer: ~Copyable {
         )
     }
 
+    /// Returns the written storage and count and gives up ownership.
+    @inlinable
+    consuming func takeStorage() -> (base: UnsafeMutableRawPointer, count: Int) {
+        let base = self.base
+        let count = self.count
+        discard self
+        return (base, count)
+    }
+
     @inlinable
     subscript(index: Int) -> UInt8 {
         get {

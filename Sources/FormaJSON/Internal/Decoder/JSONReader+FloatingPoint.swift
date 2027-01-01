@@ -82,6 +82,10 @@ extension JSONReader {
             T
         >
     {
+        if let value = parseFastDecimal(as: type) {
+            return .value(value)
+        }
+
         let start = cursor
         var scan = cursor
 
@@ -165,6 +169,110 @@ extension JSONReader {
 
         try requireTokenBoundary(at: scan)
         return try finish(type, from: start, to: scan)
+    }
+
+    /// Fast path for plain decimal numbers (`-12.5`, `0`, `.5`), converting
+    /// directly from the source bytes in a single pass.
+    ///
+    /// Returns `nil` without moving the cursor for exponents, hexadecimal,
+    /// `Infinity`/`NaN`, malformed input and values the exact path cannot
+    /// represent; the general parser handles those and reports errors.
+    @specialized(where T == Float)
+    @specialized(where T == Double)
+    @specialized(where T == CGFloat)
+    private mutating func parseFastDecimal<T: BinaryFloatingPoint>(
+        as type: T.Type
+    ) -> T? {
+        let bytes = source.bytes
+        let limit = bytes.count
+        var index = cursor.value
+        guard index < limit else { return nil }
+
+        var negative = false
+        switch bytes[index] {
+        case ._minus:
+            negative = true
+            index += 1
+        case ._plus:
+            index += 1
+        default:
+            break
+        }
+        guard index < limit else { return nil }
+
+        var mantissa: UInt64 = 0
+        var exponent = 0
+        var sawDigit = false
+
+        if bytes[index] == ._0 {
+            sawDigit = true
+            index += 1
+            if index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                return nil
+            }
+        } else if bytes[index] >= ._1, bytes[index] <= ._9 {
+            while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                let digit = UInt64(bytes[index] - ._0)
+                let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
+                guard !overflow, shifted <= UInt64.max - digit else { return nil }
+                mantissa = shifted + digit
+                sawDigit = true
+                index += 1
+            }
+        }
+
+        if index < limit, bytes[index] == ._dot {
+            index += 1
+            while index < limit, bytes[index] >= ._0, bytes[index] <= ._9 {
+                let digit = UInt64(bytes[index] - ._0)
+                let (shifted, overflow) = mantissa.multipliedReportingOverflow(by: 10)
+                guard !overflow, shifted <= UInt64.max - digit else { return nil }
+                mantissa = shifted + digit
+                exponent -= 1
+                sawDigit = true
+                index += 1
+            }
+        }
+
+        guard sawDigit else { return nil }
+        guard source.isTokenBoundary(at: Cursor(value: index)) else { return nil }
+
+        let (precisionLimit, maxExactPower) = fastDecimalLimits(for: T.self)
+        guard
+            mantissa <= precisionLimit,
+            exponent >= -maxExactPower,
+            exponent <= maxExactPower
+        else {
+            return nil
+        }
+
+        let magnitude = T(mantissa)
+        let scale = T(jsonDecimalPowersOfTen[exponent >= 0 ? exponent : -exponent])
+        let value = exponent >= 0 ? magnitude * scale : magnitude / scale
+        guard value.isFinite else { return nil }
+        cursor = Cursor(value: index)
+        return negative ? -value : value
+    }
+
+    @inline(__always)
+    private func fastDecimalLimits<T: BinaryFloatingPoint>(for type: T.Type) -> (UInt64, Int) {
+        switch T.significandBitCount {
+        case 52:
+            return (UInt64(1) << 53, 22)
+        case 23:
+            return (UInt64(1) << 24, 10)
+        case 10:
+            return (UInt64(1) << 11, 4)
+        default:
+            let precisionLimit = UInt64(1) << UInt64(T.significandBitCount + 1)
+            var maxExactPower = 0
+            var fivePower: UInt64 = 1
+            while fivePower <= precisionLimit / 5 {
+                fivePower *= 5
+                maxExactPower += 1
+            }
+            return (precisionLimit, maxExactPower)
+        }
     }
 
     /// Parses the numeric token in `start..<end` and advances the cursor on success.

@@ -11,7 +11,9 @@ package struct JSONError: Error, Sendable {
         case brokenJSON
     }
 
+    @usableFromInline
     package var kind: Kind
+    @usableFromInline
     package var location: ErrorLocation?
 
     @usableFromInline
@@ -72,7 +74,8 @@ enum _DecodingErrorTag {
     case typeMismatch(expectedType: Any.Type, codingPath: CodingPath = .init())
 }
 
-@usableFromInline
+@inlinable
+@inline(always)
 func >> <T>(
     _ body: @autoclosure () throws(JSONError) -> T,
     tag: @autoclosure () -> _DecodingErrorTag,
