@@ -168,30 +168,6 @@ public protocol Decoder: ~Escapable {
 // MARK: - context-free decoding
 
 public extension Decoder where Self: ~Escapable {
-    /// Calls `body` with the keyed container for the decoded object.
-    ///
-    /// This closure-based form is a convenience over ``container(keyedBy:)``
-    /// for code that decodes the container as a whole.
-    @_lifetime(self: copy self)
-    mutating func container<Key: CodingKey, T: ~Copyable>(
-        keyedBy type: Key.Type,
-        body: (inout AnyKeyedDecodingContainer<Key>) throws(DecodingError) -> T,
-    ) throws(DecodingError) -> T {
-        var container = try container(keyedBy: type)
-        return try body(&container)
-    }
-
-    /// Calls `body` with the unkeyed container for the decoded array.
-    ///
-    /// This closure-based form is a convenience over ``container()``
-    /// for code that decodes the container as a whole.
-    @_lifetime(self: copy self)
-    mutating func container<T: ~Copyable>(
-        body: (inout AnyUnkeyedDecodingContainer) throws(DecodingError) -> T
-    ) throws(DecodingError) -> T {
-        var container = try container()
-        return try body(&container)
-    }
 
     @_lifetime(self: copy self)
     mutating func decode<T>(
