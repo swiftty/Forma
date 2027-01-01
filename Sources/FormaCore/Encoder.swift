@@ -229,18 +229,25 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
 
 /// A container of ordered values, such as the elements of a JSON array.
 ///
-/// Values are encoded from a pack of ``ContainerValueEncoder`` values, one per
-/// index.
+/// Encode one element at a time with ``encode(_:)`` (or the `with:` form
+/// for values that carry an encoding context), then call ``finish()``.
 public protocol UnkeyedEncodingContainer: ~Escapable {
 
     /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
 
+    /// Encodes a single element, threading `context` through the value's
+    /// encoding.
     @_lifetime(self: copy self)
-    mutating func encode<Context: ~Copyable & ~Escapable, each T>(
+    mutating func encode<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
         with context: inout Context,
-        _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError)
+    where Value.EncodingContext == Context
+
+    /// Encodes a `null` element.
+    @_lifetime(self: copy self)
+    mutating func encodeNil() throws(EncodingError)
 
     /// Writes the closing delimiter of the container.
     ///
@@ -252,14 +259,31 @@ public protocol UnkeyedEncodingContainer: ~Escapable {
 
 extension UnkeyedEncodingContainer where Self: ~Escapable {
 
+    /// Encodes a single element, for values whose encoding context is
+    /// `Void`.
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func encode<each T>(
-        _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Void>))
-    ) throws(EncodingError) {
+    public mutating func encode<Value: Encodable & ~Copyable>(
+        _ value: borrowing Value,
+    ) throws(EncodingError)
+    where Value.EncodingContext == Void {
         var context: Void = ()
-        try encode(with: &context, (repeat each props))
+        try encode(value, with: &context)
+    }
+
+    /// Encodes a single element whose encoding context is `Void`, while
+    /// another context is in scope.
+    @inlinable
+    @inline(always)
+    @_disfavoredOverload
+    @_lifetime(self: copy self)
+    public mutating func encode<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
+        with context: inout Context,
+    ) throws(EncodingError)
+    where Value.EncodingContext == Void {
+        try encode(value)
     }
 }
 
@@ -284,11 +308,19 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
     @inlinable
     @inline(always)
     @_lifetime(self: copy self)
-    public mutating func encode<Context: ~Copyable & ~Escapable, each T>(
+    public mutating func encode<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
         with context: inout Context,
-        _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),
-    ) throws(EncodingError) {
-        try inner.encode(with: &context, (repeat each props))
+    ) throws(EncodingError)
+    where Value.EncodingContext == Context {
+        try inner.encode(value, with: &context)
+    }
+
+    @inlinable
+    @inline(always)
+    @_lifetime(self: copy self)
+    public mutating func encodeNil() throws(EncodingError) {
+        try inner.encodeNil()
     }
 
     @inlinable

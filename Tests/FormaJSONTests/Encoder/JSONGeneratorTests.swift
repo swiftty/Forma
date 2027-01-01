@@ -35,12 +35,8 @@ private struct ContainerValue: Encodable {
         with context: inout Void,
     ) throws(EncodingError) {
         var container = try encoder.container()
-        try container.encode(
-            (
-                (0, .encode(value)),
-                (1, .encode(value)),
-            )
-        )
+        try container.encode(value)
+        try container.encode(value)
         try container.finish()
     }
 }
@@ -407,45 +403,22 @@ struct JSONGeneratorTests {
         #expect(
             try encoded { generator throws(EncodingError) in
                 var container = try generator.container()
-                try container.encode(
-                    (
-                        (0, .encode(1 as Int8)),
-                        (1, .encode("a\n")),
-                        (2, .encode(true)),
-                    )
-                )
+                try container.encode(1 as Int8)
+                try container.encode("a\n")
+                try container.encode(true)
                 try container.finish()
             } == "[1,\"a\\n\",true]"
         )
     }
 
     @Test
-    func `test container, writes values at their indices`() throws {
+    func `test container, writes null with encodeNil()`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
                 var container = try generator.container()
-                try container.encode(
-                    (
-                        (1, .encode(2 as Int8)),
-                        (0, .encode(1 as Int8)),
-                    )
-                )
-                try container.finish()
-            } == "[1,2]"
-        )
-    }
-
-    @Test
-    func `test container, fills unspecified indices with null`() throws {
-        #expect(
-            try encoded { generator throws(EncodingError) in
-                var container = try generator.container()
-                try container.encode(
-                    (
-                        (0, .encode(1 as Int8)),
-                        (2, .encode(3 as Int8)),
-                    )
-                )
+                try container.encode(1 as Int8)
+                try container.encodeNil()
+                try container.encode(3 as Int8)
                 try container.finish()
             } == "[1,null,3]"
         )
@@ -456,7 +429,6 @@ struct JSONGeneratorTests {
         #expect(
             try encoded { generator throws(EncodingError) in
                 var container = try generator.container()
-                try container.encode(())
                 try container.finish()
             } == "[]"
         )
@@ -467,12 +439,8 @@ struct JSONGeneratorTests {
         #expect(
             try encoded { generator throws(EncodingError) in
                 var container = try generator.container()
-                try container.encode(
-                    (
-                        (0, .encode(ContainerValue(value: 1))),
-                        (1, .encode(ContainerValue(value: 2))),
-                    )
-                )
+                try container.encode(ContainerValue(value: 1))
+                try container.encode(ContainerValue(value: 2))
                 try container.finish()
             } == "[[1,1],[2,2]]"
         )
@@ -483,12 +451,8 @@ struct JSONGeneratorTests {
         let recorder = PathRecorder()
         _ = try encoded { generator throws(EncodingError) in
             var container = try generator.container()
-            try container.encode(
-                (
-                    (0, .encode(PathProbe(recorder: recorder))),
-                    (1, .encode(PathProbe(recorder: recorder))),
-                )
-            )
+            try container.encode(PathProbe(recorder: recorder))
+            try container.encode(PathProbe(recorder: recorder))
             try container.finish()
         }
         #expect(
