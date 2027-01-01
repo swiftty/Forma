@@ -185,7 +185,11 @@ private extension EncodableMacro {
             "    to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,",
             "    with context: inout EncodingContext",
             ") throws(Forma::EncodingError) {",
-            "    var container = try encoder.container(keyedBy: CodingKeys.self)",
+            // With no properties the container is only consumed by
+            // `finish()`, so `let` avoids a never-mutated warning.
+            properties.isEmpty
+                ? "    let container = try encoder.container(keyedBy: CodingKeys.self)"
+                : "    var container = try encoder.container(keyedBy: CodingKeys.self)",
         ]
 
         for property in properties {

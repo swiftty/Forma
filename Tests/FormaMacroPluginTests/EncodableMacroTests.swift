@@ -194,7 +194,7 @@ private func `empty structure`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    let container = try encoder.container(keyedBy: CodingKeys.self)
                     try container.finish()
                 }
 
@@ -502,7 +502,7 @@ private func `non-encodable element types are rejected`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    let container = try encoder.container(keyedBy: CodingKeys.self)
                     try container.finish()
                 }
 
