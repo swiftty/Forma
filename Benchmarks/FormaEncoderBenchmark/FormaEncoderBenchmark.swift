@@ -4,6 +4,7 @@ import Benchmark
 import Foundation
 import Forma
 import FormaBenchmarkSupport
+import FormaJSON
 import Serialization
 import SerializationJSON
 
@@ -103,7 +104,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("FormaEncoder recordArray", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONEncoder().encode(recordArray)
+            let result = try! FormaJSON::JSONEncoder().encode(recordArray)
             blackHole(result)
         }
     }
@@ -124,7 +125,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("FormaEncoder intDictionary", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONEncoder().encode(intDictionary)
+            let result = try! FormaJSON::JSONEncoder().encode(intDictionary)
             blackHole(result)
         }
     }
@@ -145,7 +146,7 @@ let benchmarks: @Sendable () -> Void = {
 
     Benchmark("FormaEncoder strings escaped", configuration: config) { benchmark in
         for _ in benchmark.scaledIterations {
-            let result = try! Forma::JSONEncoder().encode(escapedStrings)
+            let result = try! FormaJSON::JSONEncoder().encode(escapedStrings)
             blackHole(result)
         }
     }
@@ -165,11 +166,11 @@ let benchmarks: @Sendable () -> Void = {
     }
 
     do {
-        let prettyPrintedOptions = Forma::JSONEncoder.Options(outputFormatting: .prettyPrinted)
+        let prettyPrintedOptions = FormaJSON::JSONEncoder.Options(outputFormatting: .prettyPrinted)
 
         Benchmark("FormaEncoder recordArray prettyPrinted", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONEncoder(options: prettyPrintedOptions).encode(recordArray)
+                let result = try! FormaJSON::JSONEncoder(options: prettyPrintedOptions).encode(recordArray)
                 blackHole(result)
             }
         }
@@ -185,11 +186,11 @@ let benchmarks: @Sendable () -> Void = {
     }
 
     do {
-        let sortedKeysOptions = Forma::JSONEncoder.Options(outputFormatting: .sortedKeys)
+        let sortedKeysOptions = FormaJSON::JSONEncoder.Options(outputFormatting: .sortedKeys)
 
         Benchmark("FormaEncoder intDictionary sortedKeys", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONEncoder(options: sortedKeysOptions).encode(intDictionary)
+                let result = try! FormaJSON::JSONEncoder(options: sortedKeysOptions).encode(intDictionary)
                 blackHole(result)
             }
         }
@@ -205,11 +206,11 @@ let benchmarks: @Sendable () -> Void = {
     }
 
     do {
-        let snakeCaseOptions = Forma::JSONEncoder.Options(keyEncodingStrategy: .convertToSnakeCase)
+        let snakeCaseOptions = FormaJSON::JSONEncoder.Options(keyEncodingStrategy: .convertToSnakeCase)
 
         Benchmark("FormaEncoder recordArray convertToSnakeCase", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONEncoder(options: snakeCaseOptions).encode(recordArray)
+                let result = try! FormaJSON::JSONEncoder(options: snakeCaseOptions).encode(recordArray)
                 blackHole(result)
             }
         }
@@ -225,11 +226,11 @@ let benchmarks: @Sendable () -> Void = {
     }
 
     do {
-        let iso8601Options = Forma::JSONEncoder.Options(dateEncodingStrategy: .iso8601)
+        let iso8601Options = FormaJSON::JSONEncoder.Options(dateEncodingStrategy: .iso8601)
 
         Benchmark("FormaEncoder dates iso8601", configuration: config) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONEncoder(options: iso8601Options).encode(dates)
+                let result = try! FormaJSON::JSONEncoder(options: iso8601Options).encode(dates)
                 blackHole(result)
             }
         }
@@ -263,7 +264,7 @@ let benchmarks: @Sendable () -> Void = {
 
         // Decode once so the benchmark measures encoding only.
         let fixture = fixture()
-        let document = try! Forma::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
+        let document = try! FormaJSON::JSONDecoder().decode(OpenAPIDocument.self, from: fixture)
 
         // A single OpenAPI encode takes on the order of a hundred
         // milliseconds, so a shorter window still collects dozens of samples
@@ -274,7 +275,7 @@ let benchmarks: @Sendable () -> Void = {
 
         Benchmark("FormaEncoder OpenAPIDocument", configuration: openAPIConfig) { benchmark in
             for _ in benchmark.scaledIterations {
-                let result = try! Forma::JSONEncoder().encode(document)
+                let result = try! FormaJSON::JSONEncoder().encode(document)
                 blackHole(result)
             }
         }

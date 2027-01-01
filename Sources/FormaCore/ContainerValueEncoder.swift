@@ -4,7 +4,7 @@
 /// encode several values in a single call, as a pack.
 public struct ContainerValueEncoder<Value: ~Copyable, Context: ~Copyable & ~Escapable> {
     @usableFromInline
-    let encode:
+    package let encode:
         (
             inout any Encoder & ~Copyable & ~Escapable,
             inout Context

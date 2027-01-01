@@ -40,6 +40,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                .product(name: "FormaJSON", package: "Forma"),
                 .product(name: "Serialization", package: "swift-serialization"),
                 .product(name: "SerializationJSON", package: "swift-serialization"),
                 "FormaBenchmarkSupport",
@@ -66,6 +67,7 @@ let package = Package(
             dependencies: [
                 .product(name: "Benchmark", package: "benchmark"),
                 .product(name: "Forma", package: "Forma"),
+                .product(name: "FormaJSON", package: "Forma"),
                 .product(name: "Serialization", package: "swift-serialization"),
                 .product(name: "SerializationJSON", package: "swift-serialization"),
                 "FormaBenchmarkSupport",

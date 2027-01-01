@@ -23,7 +23,7 @@ extension Source {
     /// Whether `buffer` equals the UTF-8 encoding of `string`.
     @inlinable
     @inline(always)
-    func bytesEqual(_ buffer: UnsafeRawBufferPointer, _ string: String) -> Bool {
+    package func bytesEqual(_ buffer: UnsafeRawBufferPointer, _ string: String) -> Bool {
         let span = string.utf8Span
         let expected = span.span.bytes
         guard buffer.count == expected.byteCount else { return false }

@@ -18,6 +18,13 @@ public struct CodingPath: Sendable, Equatable {
     }
 }
 
+extension CodingPath: ExpressibleByArrayLiteral {
+    @inlinable
+    public init(arrayLiteral elements: Component...) {
+        self.init(components: elements)
+    }
+}
+
 extension CodingPath {
     @inlinable
     public mutating func append(_ component: Component) {
@@ -66,15 +73,15 @@ extension CodingPath.Component {
 
 // MARK: - type-erased CodingKey
 @usableFromInline
-struct AnyCodingKey: CodingKey, Sendable, Hashable {
+package struct AnyCodingKey: CodingKey, Sendable, Hashable {
     @usableFromInline
-    var stringValue: String
+    package var stringValue: String
 
     @usableFromInline
-    var intValue: Int?
+    package var intValue: Int?
 
     @inlinable
-    init(stringValue: String) {
+    package init(stringValue: String) {
         self.stringValue = stringValue
         self.intValue = Int(stringValue)
     }
@@ -85,19 +92,19 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     /// an integer value, so it is cheap for the keys produced by
     /// ``CodingKeyRepresentable`` values.
     @inlinable
-    init(stringValue: String, intValue: Int?) {
+    package init(stringValue: String, intValue: Int?) {
         self.stringValue = stringValue
         self.intValue = intValue
     }
 
     @inlinable
-    init(intValue: Int) {
+    package init(intValue: Int) {
         self.stringValue = "\(intValue)"
         self.intValue = intValue
     }
 
     @inlinable
-    init(_ codingKey: any CodingKey) {
+    package init(_ codingKey: any CodingKey) {
         if let intValue = codingKey.intValue {
             self.init(intValue: intValue)
         } else {
@@ -106,7 +113,7 @@ struct AnyCodingKey: CodingKey, Sendable, Hashable {
     }
 
     @inlinable
-    func convert<Key: CodingKey>(to type: Key.Type) -> Key? {
+    package func convert<Key: CodingKey>(to type: Key.Type) -> Key? {
         intValue.flatMap(Key.init(intValue:)) ?? Key(stringValue: stringValue)
     }
 }

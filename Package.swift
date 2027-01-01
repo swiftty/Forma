@@ -15,14 +15,16 @@ let package = Package(
             name: "Forma",
             targets: ["Forma"]
         ),
+        .library(
+            name: "FormaJSON",
+            targets: ["FormaJSON"]
+        ),
     ],
     traits: [
         .default(enabledTraits: [
             "Macros",
-            "SupportJSON",
         ]),
         .trait(name: "Macros", description: "Codable macros"),
-        .trait(name: "SupportJSON", description: "JSONDecoder support"),
     ],
     dependencies: [
         .package(url: "https://github.com/swiftlang/swift-syntax", from: "604.0.0"),
@@ -51,6 +53,16 @@ let package = Package(
             ],
         ),
         .target(
+            name: "FormaJSON",
+            dependencies: [
+                "FormaCore",
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+                .enableExperimentalFeature("Lifetimes"),
+            ],
+        ),
+        .target(
             name: "FormaMacros",
             dependencies: [
                 "FormaCore",
@@ -75,7 +87,20 @@ let package = Package(
         // MARK: -
         .testTarget(
             name: "FormaTests",
-            dependencies: ["FormaCore"],
+            dependencies: [
+                "FormaCore",
+            ],
+            swiftSettings: [
+                .enableUpcomingFeature("ApproachableConcurrency"),
+                .enableExperimentalFeature("Lifetimes"),
+            ],
+        ),
+        .testTarget(
+            name: "FormaJSONTests",
+            dependencies: [
+                "FormaCore",
+                "FormaJSON",
+            ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
                 .enableExperimentalFeature("Lifetimes"),
@@ -96,6 +121,7 @@ let package = Package(
             name: "FormaIntegrationTests",
             dependencies: [
                 "Forma",
+                "FormaJSON",
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),

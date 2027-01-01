@@ -1,9 +1,9 @@
 public struct Cursor: Sendable, Hashable {
     @usableFromInline
-    var value: Int
+    package var value: Int
 
     @usableFromInline
-    init(value: Int) {
+    package init(value: Int) {
         self.value = value
     }
 }

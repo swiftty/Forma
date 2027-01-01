@@ -12,6 +12,7 @@ output="${1:-.build/documentation/Forma.doccarchive}"
 
 swift package generate-documentation \
     --target FormaCore \
+    --target FormaJSON \
     --target FormaMacros \
     --target Forma
 
@@ -20,6 +21,7 @@ rm -rf "$output"
 xcrun docc merge \
     "$archives/Forma.doccarchive" \
     "$archives/FormaCore.doccarchive" \
+    "$archives/FormaJSON.doccarchive" \
     "$archives/FormaMacros.doccarchive" \
     --synthesized-landing-page-name Forma \
     --output-path "$output"

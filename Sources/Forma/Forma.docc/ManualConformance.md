@@ -17,8 +17,8 @@ and ``EncodingError``.
 
 ## Decode a structure
 
-Declare a `CodingKeys` enum and decode the properties as a pack of
-``ContainerValueDecoder`` values:
+Declare a `CodingKeys` enum, then iterate the fields of the keyed container.
+Unknown fields are yielded with a `nil` key and can be skipped:
 
 ```swift
 import Forma
@@ -38,41 +38,59 @@ extension User: Decodable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: { (id: Int, name: String) in User(id: id, name: name) },
-                (
-                    (.id, .decode(Int.self)),
-                    (.name, .decode(String.self)),
-                )
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var id: Int?
+        var name: String?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .id:
+                id = try container.decodeField(field, as: Int.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self.id = try id.orDataCorrupted(codingPath: container.codingPath(appending: .id))
+        self.name = try name.orDataCorrupted(codingPath: container.codingPath(appending: .name))
     }
 }
 ```
 
-To read a single value instead of a pack, use the convenience overload inside
-the container closure:
-
-```swift
-let id = try container.decode(Int.self, forKey: .id)
-```
+`decodeField(_:as:)` has a `with:` overload for types that use a decoding
+context. `skipField(_:)` skips a field without decoding its value.
+`Optional.orDataCorrupted()` unwraps a present value or throws
+`DecodingError.dataCorrupted` when a required field was missing.
 
 ## Decode unkeyed values
 
-An ``UnkeyedDecodingContainer`` pairs each element with its index:
+An ``UnkeyedDecodingContainer`` iterates the elements of an array in
+order, one field at a time:
 
 ```swift
-let (first, second) = try decoder.container { container throws(DecodingError) in
-    try container.decode(
-        to: { (first: Int, second: String) in (first, second) },
-        (
-            (0, .decode(Int.self)),
-            (1, .decode(String.self)),
-        )
-    )
+var container = try decoder.container()
+var first: Int?
+var second: String?
+while let field = try container.nextField() {
+    switch field.index {
+    case 0:
+        first = try container.decodeField(field, as: Int.self)
+    case 1:
+        second = try container.decodeField(field, as: String.self)
+    default:
+        try container.skipField(field)
+    }
 }
+let (first, second) = (
+    try first.orDataCorrupted(codingPath: container.codingPath(appending: 0)),
+    try second.orDataCorrupted(codingPath: container.codingPath(appending: 1)),
+)
 ```
+
+`decodeField(_:as:)` has a `with:` overload for types that use a decoding
+context, just like the keyed container.
 
 ## Encode a structure
 
@@ -131,34 +149,45 @@ let measurement = try JSONDecoder().decode(Measurement.self, from: data, with: &
 
 ## Discriminated decoding
 
-`KeyedDecodingContainer.decode(_:forKey:to:)` decodes a discriminator first and
-passes the rest of the container to a closure. It is the building block for
+Collect the discriminator and every field in one `nextField()` pass, then
+branch on the discriminator after the loop. It is the building block for
 discriminated unions: the discriminator decides which fields exist and how they
 are typed.
 
 ```swift
 init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-    self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-        try container.decode(String.self, forKey: .type) {
-            type, payload throws(DecodingError) -> Shape in
-            switch type {
-            case "circle":
-                return .circle(radius: try payload.decode(Double.self, forKey: .radius))
-            default:
-                throw .dataCorrupted(
-                    .init(
-                        codingPath: payload.codingPath,
-                        debugDescription: "Unknown shape type \(type)"
-                    )
-                )
-            }
+    var type: String?
+    var radius: Double?
+
+    var container = try decoder.container(keyedBy: CodingKeys.self)
+
+    while let field = try container.nextField() {
+        switch field.key {
+        case .type:
+            type = try container.decodeField(field, as: String.self)
+        case .radius:
+            radius = try container.decodeField(field, as: Double.self)
+        case nil:
+            try container.skipField(field)
         }
+    }
+
+    switch try type.orDataCorrupted(codingPath: container.codingPath(appending: .type)) {
+    case "circle":
+        self = .circle(radius: try radius.orDataCorrupted(codingPath: container.codingPath(appending: .radius)))
+    case let other:
+        throw .dataCorrupted(
+            .init(
+                codingPath: container.codingPath(appending: .type),
+                debugDescription: "Unknown shape type \(other)"
+            )
+        )
     }
 }
 ```
 
-The JSON container replays the remaining values, so payload fields may appear
-before the discriminator in the source document. Unknown keys are skipped.
+Because the branch happens after the loop, payload fields may appear before
+the discriminator in the source document. Unknown keys are skipped.
 
 ## Deferred decoding
 
@@ -177,17 +206,21 @@ struct Node: Decodable {
     }
 
     init(from decoder: inout some Decoder & ~Escapable, context: inout Void) throws(DecodingError) {
-        let decoded = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: { (value: Int, children: Deferred<[Node]>?) in (value, children) },
-                (
-                    (.value, .decode(Int.self)),
-                    (.children, .decode(Deferred<[Node]>?.self)),
-                )
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+        var value: Int?
+        var children: Deferred<[Node]>??
+        while let field = try container.nextField() {
+            switch field.key {
+            case .value:
+                value = try container.decodeField(field, as: Int.self)
+            case .children:
+                children = try container.decodeField(field, as: Deferred<[Node]>?.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
-        self.value = decoded.0
-        self.children = decoded.1
+        self.value = try value.orDataCorrupted(codingPath: container.codingPath(appending: .value))
+        self.children = children ?? nil
     }
 }
 ```

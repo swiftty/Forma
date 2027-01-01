@@ -17,6 +17,7 @@ and hexadecimal numbers are all accepted. ``JSONEncoder`` writes standard JSON.
 ```swift
 import Foundation
 import Forma
+import FormaJSON
 
 @Codable
 struct User {
@@ -41,11 +42,6 @@ let json = try JSONEncoder().encode(user)
 - <doc:ManualConformance>
 - <doc:JSONOptions>
 
-### JSON Coding
-
-- ``JSONDecoder``
-- ``JSONEncoder``
-
 ### Protocols
 
 - ``Decodable``
@@ -56,6 +52,7 @@ let json = try JSONEncoder().encode(user)
 ### Containers
 
 - ``KeyedDecodingContainer``
+- ``KeyedDecodingField``
 - ``UnkeyedDecodingContainer``
 - ``KeyedEncodingContainer``
 - ``UnkeyedEncodingContainer``

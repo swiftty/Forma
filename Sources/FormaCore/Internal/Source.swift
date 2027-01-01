@@ -2,13 +2,13 @@ public struct Source {
     public typealias Byte = UInt8
 
     @usableFromInline
-    let bytes: UnsafeRawBufferPointer
+    package let bytes: UnsafeRawBufferPointer
 
     @usableFromInline
-    let isKnownUTF8: Bool
+    package let isKnownUTF8: Bool
 
     @usableFromInline
-    init(bytes: UnsafeRawBufferPointer, isKnownUTF8: Bool) {
+    package init(bytes: UnsafeRawBufferPointer, isKnownUTF8: Bool) {
         self.bytes = bytes
         self.isKnownUTF8 = isKnownUTF8
     }
@@ -37,7 +37,7 @@ extension Source {
     /// Maps a cursor range to the byte offsets of this source.
     @inlinable
     @inline(__always)
-    func byteRange(for subrange: Range<Cursor>) -> Range<Int> {
+    package func byteRange(for subrange: Range<Cursor>) -> Range<Int> {
         let lowerBound = subrange.lowerBound.value
         let upperBound = subrange.upperBound.value
         return (lowerBound..<upperBound).clamped(to: 0..<bytes.count)

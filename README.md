@@ -1,12 +1,15 @@
 # Forma
 
-A JSON and JSON5 decoder and a JSON encoder for Swift. It provides `Decodable` and
-`Encodable` protocols with matching `@Decodable`, `@Encodable` and `@Codable` macros,
-with a borrowing-based design that avoids unnecessary copies.
+Forma provides `Decodable` and `Encodable` protocols with matching `@Decodable`,
+`@Encodable` and `@Codable` macros, with a borrowing-based design that avoids
+unnecessary copies. The separate `FormaJSON` product builds on those protocols to
+provide a JSON and JSON5 decoder and a JSON encoder.
 
 ## Installation
 
-Add the package as a Swift Package Manager dependency. The product name is `Forma`.
+Add the package as a Swift Package Manager dependency. The package provides two
+library products, `Forma` and `FormaJSON`; `Forma` does not depend on `FormaJSON`.
+Requires macOS 27 or later.
 
 ```swift
 // Package.swift
@@ -18,12 +21,16 @@ targets: [
         name: "MyApp",
         dependencies: [
             .product(name: "Forma", package: "Forma"),
+            .product(name: "FormaJSON", package: "Forma"),
         ]
     ),
 ]
 ```
 
 Adjust the package reference to match how you added the dependency.
+
+The `FormaJSON` product provides `JSONDecoder` and `JSONEncoder` separately from
+`Forma`, so add it when you want JSON coding.
 
 The `Macros` trait is enabled by default and provides the `@Decodable`,
 `@Encodable` and `@Codable` macros. Disable it when you only need the protocols:
@@ -33,17 +40,18 @@ the macro plugin and swift-syntax are then left out of the build.
 .package(
     url: "https://github.com/swiftty/Forma.git",
     from: "0.1.0",
-    traits: ["SupportJSON"],
+    traits: [],
 ),
 ```
 
 ## Quick Start
 
-Import `Forma` to use the macro.
+Import `Forma` for the macros and `FormaJSON` for `JSONDecoder`.
 
 ```swift
 import Foundation
 import Forma
+import FormaJSON
 
 @Decodable
 struct User {
@@ -71,6 +79,21 @@ let data = Data(#"""
 let user = try JSONDecoder().decode(User.self, from: data)
 ```
 
+## Encode JSON
+
+Use `@Encodable`, or `@Codable` to generate both conformances at once:
+
+```swift
+@Codable
+struct User {
+    let id: Int
+    let name: String
+}
+
+let data = try JSONEncoder().encode(User(id: 1, name: "swift"))
+// {"id":1,"name":"swift"}
+```
+
 ## Manual Conformance
 
 To conform without the macro, use the keyed or unkeyed container APIs. This library's
@@ -95,15 +118,25 @@ extension User: Decodable {
         from decoder: inout some Decoder & ~Escapable,
         context: inout Void
     ) throws(DecodingError) {
-        self = try decoder.container(keyedBy: CodingKeys.self) { container throws(DecodingError) in
-            try container.decode(
-                to: User.init,
-                (
-                    (.id, .decode(Int.self)),
-                    (.name, .decode(String.self)),
-                )
-            )
+        var container = try decoder.container(keyedBy: CodingKeys.self)
+
+        var id: Int?
+        var name: String?
+        while let field = try container.nextField() {
+            switch field.key {
+            case .id:
+                id = try container.decodeField(field, as: Int.self)
+            case .name:
+                name = try container.decodeField(field, as: String.self)
+            case nil:
+                try container.skipField(field)
+            }
         }
+
+        self = User(
+            id: try id.orDataCorrupted(codingPath: container.codingPath(appending: .id)),
+            name: try name.orDataCorrupted(codingPath: container.codingPath(appending: .name))
+        )
     }
 }
 ```
@@ -111,8 +144,8 @@ extension User: Decodable {
 ## Documentation
 
 The documentation is written with DocC. Each module has its own catalog
-(`Forma`, `FormaCore`, `FormaMacros`); the following script builds them and
-merges the archives into one:
+(`Forma`, `FormaCore`, `FormaJSON`, `FormaMacros`); the following script builds
+them and merges the archives into one:
 
 ```sh
 Scripts/generate-documentation.sh

@@ -1,23 +1,16 @@
 # ``FormaCore``
 
-The core protocols, containers and JSON implementation behind Forma.
+The core protocols and containers behind Forma.
 
 ## Overview
 
 `FormaCore` declares Forma's own ``Decodable`` and ``Encodable`` protocols, the
-``Decoder`` and ``Encoder`` abstractions, the container types used to decode and
-encode values, and the ``JSONDecoder`` and ``JSONEncoder`` implementations.
+``Decoder`` and ``Encoder`` abstractions, and the container types used to decode
+and encode values. Format implementations such as `FormaJSON` build on this
+module.
 
 The `Forma` library product re-exports this module, so you normally import
 `Forma` rather than `FormaCore`.
-
-```swift
-import Foundation
-import Forma
-
-let data = Data(#"{"id": 1, "name": "swift"}"#.utf8)
-let user = try JSONDecoder().decode(User.self, from: data)
-```
 
 ## Topics
 
@@ -31,6 +24,7 @@ let user = try JSONDecoder().decode(User.self, from: data)
 ### Containers
 
 - ``KeyedDecodingContainer``
+- ``KeyedDecodingField``
 - ``UnkeyedDecodingContainer``
 - ``KeyedEncodingContainer``
 - ``UnkeyedEncodingContainer``
@@ -40,11 +34,6 @@ let user = try JSONDecoder().decode(User.self, from: data)
 - ``AnyUnkeyedEncodingContainer``
 - ``ContainerValueDecoder``
 - ``ContainerValueEncoder``
-
-### JSON Coding
-
-- ``JSONDecoder``
-- ``JSONEncoder``
 
 ### Errors and Coding Paths
 
