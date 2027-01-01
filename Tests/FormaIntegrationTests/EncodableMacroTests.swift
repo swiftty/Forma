@@ -83,12 +83,9 @@
         func encode(to encoder: inout some Encoder & ~Copyable & ~Escapable, with context: inout ())
             throws(EncodingError)
         {
-            try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                try container.encode(
-                    with: &context,
-                    ((.child, .encode(self.child))),
-                )
-            }
+            var container = try encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(self.child, forKey: .child, with: &context)
+            try container.finish()
         }
     }
 

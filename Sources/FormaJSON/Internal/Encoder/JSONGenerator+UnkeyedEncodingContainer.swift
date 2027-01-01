@@ -3,21 +3,12 @@ public import FormaCore
 extension JSONGenerator {
 
     @inlinable
-    @_lifetime(self: copy self)
-    mutating func container(
-        body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
-    ) throws(EncodingError) {
-        let start = session.writer.count
+    @_lifetime(copy self)
+    mutating func container() throws(EncodingError) -> AnyUnkeyedEncodingContainer {
         session.writer.writeArrayBeginning()
 
-        var container = AnyUnkeyedEncodingContainer(
+        return AnyUnkeyedEncodingContainer(
             JSONUnkeyedEncodingContainer(session: session)
-        )
-        try body(&container)
-
-        session.writer.writeArrayEnd(
-            hasElements: session.writer.count > start + 1,
-            prettyPrinted: session.isPrettyPrinted,
         )
     }
 }
@@ -38,10 +29,25 @@ struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
     var isInitial: Bool
 
     @usableFromInline
+    var finished: Bool
+
+    @usableFromInline
     @_lifetime(immortal)
     init(session: JSONGenerator.Session) {
         self.session = session
         self.isInitial = true
+        self.finished = false
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func finish() throws(EncodingError) {
+        guard !finished else { return }
+        finished = true
+        session.writer.writeArrayEnd(
+            hasElements: !isInitial,
+            prettyPrinted: session.isPrettyPrinted,
+        )
     }
 
     @inlinable
@@ -50,6 +56,7 @@ struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
         with context: inout Context,
         _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),
     ) throws(EncodingError) {
+        precondition(!finished, "Cannot encode into a finished container.")
         var maxIndex = -1
         repeat maxIndex = max(maxIndex, (each props).index)
 

@@ -52,9 +52,9 @@ private func `single stored property`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
             }
             """,

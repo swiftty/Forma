@@ -34,14 +34,14 @@ private struct ContainerValue: Encodable {
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
     ) throws(EncodingError) {
-        try encoder.container { container throws(EncodingError) in
-            try container.encode(
-                (
-                    (0, .encode(value)),
-                    (1, .encode(value)),
-                )
+        var container = try encoder.container()
+        try container.encode(
+            (
+                (0, .encode(value)),
+                (1, .encode(value)),
             )
-        }
+        )
+        try container.finish()
     }
 }
 
@@ -406,15 +406,15 @@ struct JSONGeneratorTests {
     func `test container, writes elements in order`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (0, .encode(1 as Int8)),
-                            (1, .encode("a\n")),
-                            (2, .encode(true)),
-                        )
+                var container = try generator.container()
+                try container.encode(
+                    (
+                        (0, .encode(1 as Int8)),
+                        (1, .encode("a\n")),
+                        (2, .encode(true)),
                     )
-                }
+                )
+                try container.finish()
             } == "[1,\"a\\n\",true]"
         )
     }
@@ -423,14 +423,14 @@ struct JSONGeneratorTests {
     func `test container, writes values at their indices`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (1, .encode(2 as Int8)),
-                            (0, .encode(1 as Int8)),
-                        )
+                var container = try generator.container()
+                try container.encode(
+                    (
+                        (1, .encode(2 as Int8)),
+                        (0, .encode(1 as Int8)),
                     )
-                }
+                )
+                try container.finish()
             } == "[1,2]"
         )
     }
@@ -439,14 +439,14 @@ struct JSONGeneratorTests {
     func `test container, fills unspecified indices with null`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (0, .encode(1 as Int8)),
-                            (2, .encode(3 as Int8)),
-                        )
+                var container = try generator.container()
+                try container.encode(
+                    (
+                        (0, .encode(1 as Int8)),
+                        (2, .encode(3 as Int8)),
                     )
-                }
+                )
+                try container.finish()
             } == "[1,null,3]"
         )
     }
@@ -455,9 +455,9 @@ struct JSONGeneratorTests {
     func `test container, writes an empty array`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container { container throws(EncodingError) in
-                    try container.encode(())
-                }
+                var container = try generator.container()
+                try container.encode(())
+                try container.finish()
             } == "[]"
         )
     }
@@ -466,14 +466,14 @@ struct JSONGeneratorTests {
     func `test container, nests unkeyed containers`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (0, .encode(ContainerValue(value: 1))),
-                            (1, .encode(ContainerValue(value: 2))),
-                        )
+                var container = try generator.container()
+                try container.encode(
+                    (
+                        (0, .encode(ContainerValue(value: 1))),
+                        (1, .encode(ContainerValue(value: 2))),
                     )
-                }
+                )
+                try container.finish()
             } == "[[1,1],[2,2]]"
         )
     }
@@ -482,14 +482,14 @@ struct JSONGeneratorTests {
     func `test container keyedBy, updates the coding path`() throws {
         let recorder = PathRecorder()
         _ = try encoded { generator throws(EncodingError) in
-            try generator.container { container throws(EncodingError) in
-                try container.encode(
-                    (
-                        (0, .encode(PathProbe(recorder: recorder))),
-                        (1, .encode(PathProbe(recorder: recorder))),
-                    )
+            var container = try generator.container()
+            try container.encode(
+                (
+                    (0, .encode(PathProbe(recorder: recorder))),
+                    (1, .encode(PathProbe(recorder: recorder))),
                 )
-            }
+            )
+            try container.finish()
         }
         #expect(
             recorder.paths == [
@@ -503,14 +503,10 @@ struct JSONGeneratorTests {
     func `test container keyedBy, writes an object`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (key: .first, value: .encode(1 as Int8)),
-                            (key: .second, value: .encode("a\n")),
-                        )
-                    )
-                }
+                var container = try generator.container(keyedBy: TestKeys.self)
+                try container.encode(1 as Int8, forKey: .first)
+                try container.encode("a\n", forKey: .second)
+                try container.finish()
             } == "{\"first\":1,\"second\":\"a\\n\"}"
         )
     }
@@ -519,9 +515,8 @@ struct JSONGeneratorTests {
     func `test container keyedBy, writes an empty object`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
-                    try container.encode(())
-                }
+                var container = try generator.container(keyedBy: TestKeys.self)
+                try container.finish()
             } == "{}"
         )
     }
@@ -530,14 +525,10 @@ struct JSONGeneratorTests {
     func `test container, updates the coding path`() throws {
         let recorder = PathRecorder()
         _ = try encoded { generator throws(EncodingError) in
-            try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
-                try container.encode(
-                    (
-                        (key: .first, value: .encode(PathProbe(recorder: recorder))),
-                        (key: .second, value: .encode(PathProbe(recorder: recorder))),
-                    )
-                )
-            }
+            var container = try generator.container(keyedBy: TestKeys.self)
+            try container.encode(PathProbe(recorder: recorder), forKey: .first)
+            try container.encode(PathProbe(recorder: recorder), forKey: .second)
+            try container.finish()
         }
         #expect(
             recorder.paths == [
@@ -597,14 +588,10 @@ struct JSONGeneratorTests {
     func `test container, sorts keys when sortedKeys is set`() throws {
         #expect(
             try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
-                try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (key: .second, value: .encode(2 as Int8)),
-                            (key: .first, value: .encode(1 as Int8)),
-                        )
-                    )
-                }
+                var container = try generator.container(keyedBy: TestKeys.self)
+                try container.encode(2 as Int8, forKey: .second)
+                try container.encode(1 as Int8, forKey: .first)
+                try container.finish()
             } == "{\"first\":1,\"second\":2}"
         )
     }
@@ -614,14 +601,10 @@ struct JSONGeneratorTests {
         #expect(
             try encoded(options: .init(keyEncodingStrategy: .convertToSnakeCase)) {
                 generator throws(EncodingError) in
-                try generator.container(keyedBy: SnakeKeys.self) { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (key: .oneTwo, value: .encode(1 as Int8)),
-                            (key: .threeFour, value: .encode(2 as Int8)),
-                        )
-                    )
-                }
+                var container = try generator.container(keyedBy: SnakeKeys.self)
+                try container.encode(1 as Int8, forKey: .oneTwo)
+                try container.encode(2 as Int8, forKey: .threeFour)
+                try container.finish()
             } == "{\"one_two\":1,\"three_four\":2}"
         )
     }
@@ -640,14 +623,10 @@ struct JSONGeneratorTests {
         )
         #expect(
             try encoded(options: options) { generator throws(EncodingError) in
-                try generator.container(keyedBy: TestKeys.self) { container throws(EncodingError) in
-                    try container.encode(
-                        (
-                            (key: .first, value: .encode(1 as Int8)),
-                            (key: .second, value: .encode(2 as Int8)),
-                        )
-                    )
-                }
+                var container = try generator.container(keyedBy: TestKeys.self)
+                try container.encode(1 as Int8, forKey: .first)
+                try container.encode(2 as Int8, forKey: .second)
+                try container.finish()
             } == "{\"custom_first\":1,\"custom_second\":2}"
         )
     }

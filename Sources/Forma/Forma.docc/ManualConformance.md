@@ -94,7 +94,8 @@ context, just like the keyed container.
 
 ## Encode a structure
 
-Keyed encoding uses ``ContainerValueEncoder`` values with labeled `key` and `value` tuples:
+Keyed encoding obtains a container from the encoder, then encodes values one
+at a time and finishes the container:
 
 ```swift
 extension User: Encodable {
@@ -102,17 +103,16 @@ extension User: Encodable {
         to encoder: inout some Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
     ) throws(EncodingError) {
-        try encoder.container(keyedBy: CodingKeys.self) { container throws(EncodingError) in
-            try container.encode(
-                (
-                    (key: .id, value: .encode(id)),
-                    (key: .name, value: .encode(name)),
-                )
-            )
-        }
+        var container = try encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.finish()
     }
 }
 ```
+
+For values that carry an encoding context, use the `encode(_:forKey:with:)`
+form and pass the context through.
 
 ## Thread state with a context
 

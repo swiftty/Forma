@@ -60,16 +60,12 @@ private struct RoundTripRecord: FormaCore::Encodable, FormaCore::Decodable, Equa
         to encoder: inout some FormaCore::Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
     ) throws(FormaCore::EncodingError) {
-        try encoder.container(keyedBy: CodingKeys.self) { container throws(FormaCore::EncodingError) in
-            try container.encode(
-                (
-                    (key: .id, value: .encode(id)),
-                    (key: .name, value: .encode(name)),
-                    (key: .isActive, value: .encode(isActive)),
-                    (key: .score, value: .encode(score)),
-                )
-            )
-        }
+        var container = try encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(isActive, forKey: .isActive)
+        try container.encode(score, forKey: .score)
+        try container.finish()
     }
 }
 

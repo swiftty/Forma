@@ -26,16 +26,12 @@ private struct BenchmarkRecord: Forma::Encodable, Swift::Encodable {
         to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
         with context: inout Void,
     ) throws(Forma::EncodingError) {
-        try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-            try container.encode(
-                (
-                    (key: .id, value: .encode(id)),
-                    (key: .name, value: .encode(name)),
-                    (key: .isActive, value: .encode(isActive)),
-                    (key: .score, value: .encode(score)),
-                )
-            )
-        }
+        var container = try encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(isActive, forKey: .isActive)
+        try container.encode(score, forKey: .score)
+        try container.finish()
     }
 
     func encode(to encoder: any Swift.Encoder) throws {

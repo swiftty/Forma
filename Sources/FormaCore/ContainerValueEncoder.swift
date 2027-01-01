@@ -107,7 +107,9 @@ extension ContainerValueEncoder where Context == Void {
         body: @escaping (inout AnyKeyedEncodingContainer<K>) throws(EncodingError) -> Void,
     ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, _ throws(EncodingError) in
-            try encoder.container(keyedBy: type, body: body)
+            var container = try encoder.container(keyedBy: type)
+            try body(&container)
+            try container.finish()
         }
     }
 
@@ -117,7 +119,9 @@ extension ContainerValueEncoder where Context == Void {
         body: @escaping (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
     ) -> ContainerValueEncoder<Void, Context> {
         return .init { encoder, _ throws(EncodingError) in
-            try encoder.container(body: body)
+            var container = try encoder.container()
+            try body(&container)
+            try container.finish()
         }
     }
 }

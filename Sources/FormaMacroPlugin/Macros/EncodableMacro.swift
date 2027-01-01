@@ -185,33 +185,17 @@ private extension EncodableMacro {
             "    to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,",
             "    with context: inout EncodingContext",
             ") throws(Forma::EncodingError) {",
-            "    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in",
+            "    var container = try encoder.container(keyedBy: CodingKeys.self)",
         ]
 
-        if properties.isEmpty {
-            lines.append(contentsOf: [
-                "        try container.encode(",
-                "            with: &context,",
-                "            (",
-                "            ),",
-                "        )",
-            ])
-        } else {
-            // One property per call. Encoding all properties as a single pack
-            // makes the type checker solve the overloads of every element at
-            // once; with many deeply nested (for example recursive) property
-            // types it gives up with "unable to type-check this expression in
-            // reasonable time". Single calls also measured no slower than
-            // packs on the OpenAPI encoding benchmark.
-            for property in properties {
-                lines.append(
-                    "        try container.encode(with: &context, (key: .\(property.name), value: .encode(self.\(property.name))))"
-                )
-            }
+        for property in properties {
+            lines.append(
+                "    try container.encode(self.\(property.name), forKey: .\(property.name), with: &context)"
+            )
         }
 
         lines.append(contentsOf: [
-            "    }",
+            "    try container.finish()",
             "}",
         ])
         return lines.joined(separator: "\n")
