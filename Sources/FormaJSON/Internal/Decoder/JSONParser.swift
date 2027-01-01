@@ -88,6 +88,17 @@ extension JSONParser {
         @usableFromInline
         var options: UnsafePointer<JSONDecoder.Options>
 
+        /// Scratch buffer for decoding a keyed container's key into bytes.
+        ///
+        /// A single buffer is shared by every container in the decode because
+        /// `nextField()` materializes the key into a `Key` before returning,
+        /// so no container ever holds on to the buffer while a nested value
+        /// is decoded. Allocating it once per decode avoids a
+        /// `withUnsafeTemporaryAllocation` (a malloc/free pair) for every
+        /// field, which dominated small-object decoding.
+        @usableFromInline
+        let keyScratch: UnsafeMutableRawBufferPointer
+
         /// The worklist of deferred decodes shared by every nested parser,
         /// created on first use.
         @usableFromInline
@@ -105,9 +116,11 @@ extension JSONParser {
             self.codingPathStorage = .allocate(capacity: 1)
             self.codingPathStorage.initialize(to: codingPath)
             self.options = options
+            self.keyScratch = UnsafeMutableRawBufferPointer.allocate(byteCount: 128, alignment: 1)
         }
 
         deinit {
+            keyScratch.deallocate()
             codingPathStorage.deinitialize(count: 1)
             codingPathStorage.deallocate()
         }

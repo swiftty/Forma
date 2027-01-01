@@ -52,10 +52,11 @@ public enum DecodingError: Error, Sendable {
 }
 
 extension DecodingError {
+    /// Returns this error with `component` appended to its coding path.
     @usableFromInline
-    package func prepending(_ component: CodingPath.Component) -> DecodingError {
+    package func appending(_ component: CodingPath.Component) -> DecodingError {
         var path = codingPath
-        path.components.insert(component, at: 0)
+        path.components.append(component)
         switch self {
         case .typeMismatch(let type, let context):
             return .typeMismatch(
@@ -67,6 +68,7 @@ extension DecodingError {
                     location: context.location,
                 ),
             )
+
         case .valueNotFound(let type, let context):
             return .valueNotFound(
                 type,
@@ -77,6 +79,7 @@ extension DecodingError {
                     location: context.location,
                 ),
             )
+
         case .keyNotFound(let key, let context):
             return .keyNotFound(
                 key,
@@ -87,6 +90,7 @@ extension DecodingError {
                     location: context.location,
                 ),
             )
+
         case .dataCorrupted(let context):
             return .dataCorrupted(
                 .init(
@@ -98,6 +102,7 @@ extension DecodingError {
             )
         }
     }
+
 }
 
 extension DecodingError {
