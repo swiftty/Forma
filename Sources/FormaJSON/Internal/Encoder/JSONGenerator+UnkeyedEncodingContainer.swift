@@ -14,7 +14,7 @@ extension JSONGenerator {
 }
 
 @usableFromInline
-struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
+struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -42,9 +42,10 @@ struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
         self.finished = false
     }
 
-    @inlinable
-    @_lifetime(self: copy self)
-    mutating func finish() throws(EncodingError) {
+    @usableFromInline
+    consuming func finish() throws(EncodingError) {
+        // Defensive: `finish()` is consuming, but do not write the closing
+        // delimiter twice if the witness is ever reached again.
         guard !finished else { return }
         finished = true
         session.writer.writeArrayEnd(

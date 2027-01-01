@@ -130,7 +130,7 @@ public protocol Encoder: ~Copyable, ~Escapable {
 /// Encode one property at a time with ``encode(_:forKey:)`` (or the
 /// `with:` form for values that carry an encoding context), then call
 /// ``finish()``.
-public protocol KeyedEncodingContainer<Key>: ~Escapable {
+public protocol KeyedEncodingContainer<Key>: ~Copyable, ~Escapable {
     associatedtype Key: CodingKey
 
     /// The location of the container in the document, from the root.
@@ -150,11 +150,10 @@ public protocol KeyedEncodingContainer<Key>: ~Escapable {
     ///
     /// Call once, after every property has been encoded. Encoding into a
     /// finished container is not allowed.
-    @_lifetime(self: copy self)
-    mutating func finish() throws(EncodingError)
+    consuming func finish() throws(EncodingError)
 }
 
-extension KeyedEncodingContainer where Self: ~Escapable {
+extension KeyedEncodingContainer where Self: ~Copyable & ~Escapable {
 
     /// Encodes a single value for `key`, for values whose encoding context
     /// is `Void`.
@@ -188,20 +187,28 @@ extension KeyedEncodingContainer where Self: ~Escapable {
 }
 
 /// A type-erased keyed encoding container.
-public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Escapable {
+public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Copyable, ~Escapable {
 
+    // A `~Copyable & ~Escapable` existential cannot be opened from a
+    // borrowing getter, so the path is cached and refreshed after every
+    // mutating call. The inner container's path only changes during those
+    // calls, so the cache is current whenever it is read between calls.
     @inlinable
     @inline(always)
     public var codingPath: CodingPath {
-        inner.codingPath
+        cachedCodingPath
     }
 
     @usableFromInline
-    var inner: any KeyedEncodingContainer<Key> & ~Escapable
+    var inner: any KeyedEncodingContainer<Key> & ~Copyable & ~Escapable
+
+    @usableFromInline
+    var cachedCodingPath: CodingPath
 
     @usableFromInline
     @_lifetime(copy container)
-    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Escapable) {
+    package init(_ container: consuming any KeyedEncodingContainer<Key> & ~Copyable & ~Escapable) {
+        self.cachedCodingPath = container.codingPath
         self.inner = container
     }
 
@@ -214,13 +221,14 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
     ) throws(EncodingError)
     where Value.EncodingContext == Context {
+        defer { cachedCodingPath = inner.codingPath }
         try inner.encode(value, forKey: key, with: &context)
     }
 
     @inlinable
     @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func finish() throws(EncodingError) {
+    public consuming func finish() throws(EncodingError) {
+        let inner = consume self.inner
         try inner.finish()
     }
 }
@@ -231,7 +239,7 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
 ///
 /// Encode one element at a time with ``encode(_:)`` (or the `with:` form
 /// for values that carry an encoding context), then call ``finish()``.
-public protocol UnkeyedEncodingContainer: ~Escapable {
+public protocol UnkeyedEncodingContainer: ~Copyable, ~Escapable {
 
     /// The location of the container in the document, from the root.
     var codingPath: CodingPath { get }
@@ -253,11 +261,10 @@ public protocol UnkeyedEncodingContainer: ~Escapable {
     ///
     /// Call once, after every element has been encoded. Encoding into a
     /// finished container is not allowed.
-    @_lifetime(self: copy self)
-    mutating func finish() throws(EncodingError)
+    consuming func finish() throws(EncodingError)
 }
 
-extension UnkeyedEncodingContainer where Self: ~Escapable {
+extension UnkeyedEncodingContainer where Self: ~Copyable & ~Escapable {
 
     /// Encodes a single element, for values whose encoding context is
     /// `Void`.
@@ -288,20 +295,28 @@ extension UnkeyedEncodingContainer where Self: ~Escapable {
 }
 
 /// A type-erased unkeyed encoding container.
-public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
+public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, ~Escapable {
 
+    // A `~Copyable & ~Escapable` existential cannot be opened from a
+    // borrowing getter, so the path is cached and refreshed after every
+    // mutating call. The inner container's path only changes during those
+    // calls, so the cache is current whenever it is read between calls.
     @inlinable
     @inline(always)
     public var codingPath: CodingPath {
-        inner.codingPath
+        cachedCodingPath
     }
 
     @usableFromInline
-    var inner: any UnkeyedEncodingContainer & ~Escapable
+    var inner: any UnkeyedEncodingContainer & ~Copyable & ~Escapable
+
+    @usableFromInline
+    var cachedCodingPath: CodingPath
 
     @usableFromInline
     @_lifetime(copy container)
-    package init(_ container: consuming any UnkeyedEncodingContainer & ~Escapable) {
+    package init(_ container: consuming any UnkeyedEncodingContainer & ~Copyable & ~Escapable) {
+        self.cachedCodingPath = container.codingPath
         self.inner = container
     }
 
@@ -313,6 +328,7 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
         with context: inout Context,
     ) throws(EncodingError)
     where Value.EncodingContext == Context {
+        defer { cachedCodingPath = inner.codingPath }
         try inner.encode(value, with: &context)
     }
 
@@ -320,13 +336,14 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable 
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func encodeNil() throws(EncodingError) {
+        defer { cachedCodingPath = inner.codingPath }
         try inner.encodeNil()
     }
 
     @inlinable
     @inline(always)
-    @_lifetime(self: copy self)
-    public mutating func finish() throws(EncodingError) {
+    public consuming func finish() throws(EncodingError) {
+        let inner = consume self.inner
         try inner.finish()
     }
 }

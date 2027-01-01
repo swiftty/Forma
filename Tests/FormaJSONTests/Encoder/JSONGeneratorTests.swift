@@ -447,7 +447,7 @@ struct JSONGeneratorTests {
     func `test container, writes an empty array`() throws {
         #expect(
             try encoded { generator throws(EncodingError) in
-                var container = try generator.container()
+                let container = try generator.container()
                 try container.finish()
             } == "[]"
         )
