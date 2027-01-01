@@ -761,6 +761,34 @@ package protocol _RawKeyedDecodingContainer: ~Escapable {
 }
 
 /// A type-erased keyed decoding container.
+///
+/// Returning `any KeyedDecodingContainer<Key> & ~Escapable` directly from
+/// `Decoder.container(keyedBy:)` was tried and reverted. Making
+/// `JSONKeyedDecodingContainer` generic over `Key` and returning it as an
+/// existential regressed keyed decoding sharply (release benchmarks, p50,
+/// two repetitions each, within ±3% of each other):
+///
+/// - `nestedRecords`: 38 µs → 112 µs (instructions 592K → 1774K)
+/// - `nestedRecords convertFromSnakeCase` / `escapedKeys`: 42 / 43 µs → 116 / 117 µs
+/// - `recordWithUnknownKeys`: 253 µs → 534 µs
+/// - `OpenAPIDocument`: 91 ms → 122 ms
+///
+/// Unkeyed, dictionary, string and date decoding was unaffected (±2%).
+/// The cost is not the dynamic type: keeping this wrapper behind the
+/// existential (return type only) measured worse still (127 µs), and a
+/// generic class dynamic type cannot conform to a `~Escapable` protocol.
+/// Every `nextField` / `decodeField` call opens the generic existential
+/// and pays the generic-metadata lookup, which returning the concrete
+/// type avoids because these methods are `@inlinable` and dispatch only
+/// through the non-generic `_RawKeyedDecodingContainer`. Do not remove
+/// this type without a bulk-decode API that avoids per-field existential
+/// dispatch, or accepting the regression above.
+///
+/// The encoding containers were tried the same way and reverted with
+/// this change: a `consuming finish()` cannot be called on a
+/// `~Copyable & ~Escapable` existential (the compiler rejects it as a
+/// copy of a noncopyable value), so those containers would additionally
+/// need `finish()` to become `mutating`.
 public struct AnyKeyedDecodingContainer<Key: CodingKey>: KeyedDecodingContainer<Key>, ~Escapable {
 
     @inlinable
