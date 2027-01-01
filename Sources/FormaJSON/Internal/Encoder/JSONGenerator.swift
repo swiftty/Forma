@@ -184,42 +184,80 @@ extension JSONGenerator {
     where Key: CodingKeyRepresentable, Value: Encodable {
         session.writer.writeObjectBeginning()
         var isInitial = true
+        try encodeObjectEntries(value, context: &context, isInitial: &isInitial)
+        session.writer.writeObjectEnd(hasElements: !isInitial, prettyPrinted: session.isPrettyPrinted)
+    }
 
+    /// Writes the members of a JSON object, sorted by converted key when
+    /// `sortedKeys` is set.
+    ///
+    /// With `sortedKeys`, each key is converted exactly once, before any
+    /// element is encoded. The comparator then uses the precomputed
+    /// converted keys, and `encodeObjectEntry` writes the same keys, so a
+    /// custom converter is never re-run for the same entry and cannot
+    /// return different results for sorting and writing.
+    @inlinable
+    mutating func encodeObjectEntries<Key: CodingKeyRepresentable, Value: Encodable, Entries: Sequence>(
+        _ entries: Entries,
+        context: inout Value.EncodingContext,
+        isInitial: inout Bool,
+    ) throws(EncodingError)
+    where Entries.Element == (key: Key, value: Value) {
         if session.isSortedKeys {
-            for (key, element) in value.sorted(by: {
-                session.convertedKey($0.key.codingKey).stringValue
-                    < session.convertedKey($1.key.codingKey).stringValue
-            }) {
+            var converted: [(key: Key, element: Value, codingKey: AnyCodingKey?, sortKey: String)] = []
+            for (key, element) in entries {
+                // The `String` fast path in `encodeObjectEntry` needs no
+                // conversion, and its sort key is the string itself.
+                let stringKey = key as? String
+                let codingKey: AnyCodingKey? =
+                    session.isDefaultKeyStrategy && stringKey != nil
+                    ? nil
+                    : session.convertedKey(key.codingKey)
+                converted.append(
+                    (
+                        key: key,
+                        element: element,
+                        codingKey: codingKey,
+                        sortKey: codingKey?.stringValue ?? stringKey ?? key.codingKey.stringValue,
+                    )
+                )
+            }
+            for entry in converted.sorted(by: { $0.sortKey < $1.sortKey }) {
                 try encodeObjectEntry(
-                    key: key,
-                    element: element,
+                    key: entry.key,
+                    codingKey: entry.codingKey,
+                    element: entry.element,
                     context: &context,
                     isInitial: &isInitial,
                 )
             }
         } else {
-            for (key, element) in value {
+            for (key, element) in entries {
                 try encodeObjectEntry(
                     key: key,
+                    codingKey: nil,
                     element: element,
                     context: &context,
                     isInitial: &isInitial,
                 )
             }
         }
-
-        session.writer.writeObjectEnd(hasElements: !isInitial, prettyPrinted: session.isPrettyPrinted)
     }
 
     /// Writes one member of a JSON object.
+    ///
+    /// Pass a precomputed `codingKey` when it has already been converted
+    /// for sorting; `nil` converts the key here, unless the `String` fast
+    /// path applies.
     @inlinable
     mutating func encodeObjectEntry<Key: CodingKeyRepresentable, Value: Encodable>(
         key: Key,
+        codingKey: AnyCodingKey?,
         element: Value,
         context: inout Value.EncodingContext,
         isInitial: inout Bool,
     ) throws(EncodingError) {
-        if session.isDefaultKeyStrategy, let stringKey = key as? String {
+        if codingKey == nil, session.isDefaultKeyStrategy, let stringKey = key as? String {
             // `String.codingKey` boxes a `_DictionaryCodingKey` in an
             // existential on every call; use the string directly.
             session.writer.writeKey(
@@ -239,7 +277,7 @@ extension JSONGenerator {
             return
         }
 
-        let codingKey = session.convertedKey(key.codingKey)
+        let codingKey = codingKey ?? session.convertedKey(key.codingKey)
         session.writer.writeKey(
             codingKey.stringValue,
             initial: isInitial,
@@ -260,30 +298,7 @@ extension JSONGenerator {
     where Key: CodingKeyRepresentable, Value: Encodable {
         session.writer.writeObjectBeginning()
         var isInitial = true
-
-        if session.isSortedKeys {
-            for (key, element) in value.sorted(by: {
-                session.convertedKey($0.key.codingKey).stringValue
-                    < session.convertedKey($1.key.codingKey).stringValue
-            }) {
-                try encodeObjectEntry(
-                    key: key,
-                    element: element,
-                    context: &context,
-                    isInitial: &isInitial,
-                )
-            }
-        } else {
-            for (key, element) in value {
-                try encodeObjectEntry(
-                    key: key,
-                    element: element,
-                    context: &context,
-                    isInitial: &isInitial,
-                )
-            }
-        }
-
+        try encodeObjectEntries(value, context: &context, isInitial: &isInitial)
         session.writer.writeObjectEnd(hasElements: !isInitial, prettyPrinted: session.isPrettyPrinted)
     }
 

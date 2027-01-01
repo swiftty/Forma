@@ -45,6 +45,25 @@ private final class PathRecorder {
     var paths: [CodingPath] = []
 }
 
+private final class KeyConversionRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var _seen: [String] = []
+
+    var seen: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return _seen
+    }
+
+    var count: Int { seen.count }
+
+    func record(_ value: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        _seen.append(value)
+    }
+}
+
 private struct PathProbe: Encodable {
     let recorder: PathRecorder
 
@@ -604,6 +623,110 @@ struct JSONGeneratorTests {
                 try generator.encode(["oneTwo": 1] as [String: Int8], with: &context)
             } == "{\"one_two\":1}"
         )
+    }
+
+    @Test
+    func `test sorted keys, sorts dictionary keys by snake case`() throws {
+        var context: Void = ()
+        #expect(
+            try encoded(
+                options: .init(outputFormatting: .sortedKeys, keyEncodingStrategy: .convertToSnakeCase)
+            ) { generator throws(EncodingError) in
+                try generator.encode(["threeFour": 2, "oneTwo": 1] as [String: Int8], with: &context)
+            } == "{\"one_two\":1,\"three_four\":2}"
+        )
+    }
+
+    @Test
+    func `test sorted keys, sorts String dictionary keys lexicographically`() throws {
+        var context: Void = ()
+        #expect(
+            try encoded(options: .init(outputFormatting: .sortedKeys)) { generator throws(EncodingError) in
+                try generator.encode(["2": 2, "10": 1] as [String: Int8], with: &context)
+            } == "{\"10\":1,\"2\":2}"
+        )
+    }
+
+    @Test
+    func `test sorted keys, converts each dictionary key once and sorts by converted key`() throws {
+        let recorder = KeyConversionRecorder()
+        let options = FormaJSON.JSONEncoder.Options(
+            outputFormatting: .sortedKeys,
+            keyEncodingStrategy: .custom { path in
+                switch path.components.last {
+                case .stringKey(let value):
+                    recorder.record(value)
+                    return AnyCodingKey(stringValue: String(value.reversed()))
+                case .intKey(let value): return AnyCodingKey(intValue: value)
+                case .index(let index): return AnyCodingKey(intValue: index)
+                case .none: return AnyCodingKey(stringValue: "custom")
+                }
+            },
+        )
+        var context: Void = ()
+        // "ab" converts to "ba" and "ba" to "ab", so the converted order
+        // reverses the raw order.
+        #expect(
+            try encoded(options: options) { generator throws(EncodingError) in
+                try generator.encode(["ab": 1, "ba": 2] as [String: Int8], with: &context)
+            } == "{\"ab\":2,\"ba\":1}"
+        )
+        #expect(recorder.count == 2)
+        #expect(Set(recorder.seen) == ["ab", "ba"])
+    }
+
+    @Test
+    func `test sorted keys, converts each keyValuePairs key once and sorts by converted key`() throws {
+        let recorder = KeyConversionRecorder()
+        let options = FormaJSON.JSONEncoder.Options(
+            outputFormatting: .sortedKeys,
+            keyEncodingStrategy: .custom { path in
+                switch path.components.last {
+                case .stringKey(let value):
+                    recorder.record(value)
+                    return AnyCodingKey(stringValue: String(value.reversed()))
+                case .intKey(let value): return AnyCodingKey(intValue: value)
+                case .index(let index): return AnyCodingKey(intValue: index)
+                case .none: return AnyCodingKey(stringValue: "custom")
+                }
+            },
+        )
+        var context: Void = ()
+        #expect(
+            try encoded(options: options) { generator throws(EncodingError) in
+                let pairs: KeyValuePairs<String, Int8> = ["ba": 2, "ab": 1]
+                try generator.encode(pairs, with: &context)
+            } == "{\"ab\":2,\"ba\":1}"
+        )
+        #expect(recorder.count == 2)
+    }
+
+    @Test
+    func `test sorted keys, converts each container key once and sorts by converted key`() throws {
+        let recorder = KeyConversionRecorder()
+        let options = FormaJSON.JSONEncoder.Options(
+            outputFormatting: .sortedKeys,
+            keyEncodingStrategy: .custom { path in
+                switch path.components.last {
+                case .stringKey(let value):
+                    recorder.record(value)
+                    return AnyCodingKey(stringValue: String(value.reversed()))
+                case .intKey(let value): return AnyCodingKey(intValue: value)
+                case .index(let index): return AnyCodingKey(intValue: index)
+                case .none: return AnyCodingKey(stringValue: "custom")
+                }
+            },
+        )
+        #expect(
+            try encoded(options: options) { generator throws(EncodingError) in
+                var container = try generator.container(keyedBy: TestKeys.self)
+                try container.encode(1 as Int8, forKey: .first)
+                try container.encode(2 as Int8, forKey: .second)
+                try container.finish()
+            } == "{\"dnoces\":2,\"tsrif\":1}"
+        )
+        #expect(recorder.count == 2)
+        #expect(Set(recorder.seen) == ["first", "second"])
     }
 
     @Test

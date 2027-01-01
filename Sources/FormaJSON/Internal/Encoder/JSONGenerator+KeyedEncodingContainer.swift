@@ -51,9 +51,14 @@ struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Esca
     mutating func finish() throws(EncodingError) {
         guard !finished else { return }
         if session.isSortedKeys {
-            pending.sort { session.convertedKey($0.key).stringValue < session.convertedKey($1.key).stringValue }
-            for entry in pending {
-                try writeRawElement(key: entry.key, bytes: entry.bytes)
+            // Convert each key exactly once: sorting and writing must use
+            // the same converted keys, so a custom converter is never
+            // re-run for the same entry.
+            let converted: [(codingKey: AnyCodingKey, bytes: [UInt8])] = pending.map {
+                (codingKey: session.convertedKey($0.key), bytes: $0.bytes)
+            }
+            for entry in converted.sorted(by: { $0.codingKey.stringValue < $1.codingKey.stringValue }) {
+                try writeRawElement(codingKey: entry.codingKey, bytes: entry.bytes)
             }
             pending.removeAll()
         }
@@ -110,19 +115,18 @@ struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Esca
                 bytes: [UInt8](
                     UnsafeBufferPointer(
                         start: buffer.base.bindMemory(to: UInt8.self, capacity: buffer.count),
-                        count: buffer.count
+                        count: buffer.count,
                     )
                 ),
             )
         )
     }
 
-    /// Writes a key and its previously encoded raw bytes.
+    /// Writes a precomputed key and its previously encoded raw bytes.
     @usableFromInline
     @_lifetime(self: copy self)
-    mutating func writeRawElement(key: Key, bytes: [UInt8]) throws(EncodingError) {
+    mutating func writeRawElement(codingKey: AnyCodingKey, bytes: [UInt8]) throws(EncodingError) {
         precondition(!finished, "Cannot encode into a finished container.")
-        let codingKey = session.convertedKey(key)
         session.writer.writeKey(
             codingKey.stringValue,
             initial: isInitial,

@@ -265,7 +265,7 @@ extension UnkeyedEncodingContainer where Self: ~Escapable {
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func encode<Value: Encodable & ~Copyable>(
-        _ value: borrowing Value,
+        _ value: borrowing Value
     ) throws(EncodingError)
     where Value.EncodingContext == Void {
         var context: Void = ()
