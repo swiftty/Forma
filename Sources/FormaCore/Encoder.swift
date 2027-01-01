@@ -190,9 +190,12 @@ extension KeyedEncodingContainer where Self: ~Copyable & ~Escapable {
 public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Copyable, ~Escapable {
 
     // A `~Copyable & ~Escapable` existential cannot be opened from a
-    // borrowing getter, so the path is cached and refreshed after every
-    // mutating call. The inner container's path only changes during those
-    // calls, so the cache is current whenever it is read between calls.
+    // borrowing getter, so the path is cached at initialization. A
+    // container's coding path is its own location in the document and
+    // does not change while it is encoded; `encode` only appends a
+    // sub-path temporarily. Re-reading `inner.codingPath` after every
+    // encode was measured to be a major slowdown, so the cache is not
+    // refreshed.
     @inlinable
     @inline(always)
     public var codingPath: CodingPath {
@@ -246,7 +249,6 @@ public struct AnyKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer,
         with context: inout Context,
     ) throws(EncodingError)
     where Value.EncodingContext == Context {
-        defer { cachedCodingPath = inner.codingPath }
         try inner.encode(value, forKey: key, with: &context)
     }
 
@@ -328,9 +330,12 @@ extension UnkeyedEncodingContainer where Self: ~Copyable & ~Escapable {
 public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, ~Escapable {
 
     // A `~Copyable & ~Escapable` existential cannot be opened from a
-    // borrowing getter, so the path is cached and refreshed after every
-    // mutating call. The inner container's path only changes during those
-    // calls, so the cache is current whenever it is read between calls.
+    // borrowing getter, so the path is cached at initialization. A
+    // container's coding path is its own location in the document and
+    // does not change while it is encoded; `encode` only appends a
+    // sub-path temporarily. Re-reading `inner.codingPath` after every
+    // encode was measured to be a major slowdown, so the cache is not
+    // refreshed.
     @inlinable
     @inline(always)
     public var codingPath: CodingPath {
@@ -383,7 +388,6 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, 
         with context: inout Context,
     ) throws(EncodingError)
     where Value.EncodingContext == Context {
-        defer { cachedCodingPath = inner.codingPath }
         try inner.encode(value, with: &context)
     }
 
@@ -391,7 +395,6 @@ public struct AnyUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, 
     @inline(always)
     @_lifetime(self: copy self)
     public mutating func encodeNil() throws(EncodingError) {
-        defer { cachedCodingPath = inner.codingPath }
         try inner.encodeNil()
     }
 
