@@ -376,26 +376,36 @@ package extension JSONParser {
 
             var context: Void = ()
             while true {
-                guard let keyCount = reader.parseKeyBytes(into: keyBuffer) else {
-                    reader.cursor = documentStart
-                    session.reader.pointee = reader
-                    return try decodeDictionarySlow(String.self, with: &context)
-                }
+                let key: String
+                if !convertSnakeCase, let keyRange = reader.parsePlainASCIIKeyRange() {
+                    // Plain quoted ASCII keys need neither the scratch
+                    // buffer copy nor the general key decoder.
+                    key = String(
+                        decoding: UnsafeRawBufferPointer(rebasing: reader.source.bytes[keyRange]),
+                        as: UTF8.self,
+                    )
+                } else {
+                    guard let keyCount = reader.parseKeyBytes(into: keyBuffer) else {
+                        reader.cursor = documentStart
+                        session.reader.pointee = reader
+                        return try decodeDictionarySlow(String.self, with: &context)
+                    }
 
-                let finalCount =
-                    convertSnakeCase
-                    ? lowerCamelCaseBytes(in: keyBuffer, count: keyCount)
-                    : keyCount
-                guard let finalCount else {
-                    reader.cursor = documentStart
-                    session.reader.pointee = reader
-                    return try decodeDictionarySlow(String.self, with: &context)
-                }
+                    let finalCount =
+                        convertSnakeCase
+                        ? lowerCamelCaseBytes(in: keyBuffer, count: keyCount)
+                        : keyCount
+                    guard let finalCount else {
+                        reader.cursor = documentStart
+                        session.reader.pointee = reader
+                        return try decodeDictionarySlow(String.self, with: &context)
+                    }
 
-                let key = String(
-                    decoding: UnsafeRawBufferPointer(rebasing: keyBuffer[0..<finalCount]),
-                    as: UTF8.self,
-                )
+                    key = String(
+                        decoding: UnsafeRawBufferPointer(rebasing: keyBuffer[0..<finalCount]),
+                        as: UTF8.self,
+                    )
+                }
 
                 try reader.expectDictionaryKeySeparator()
                     >> .dataCorrupted(codingPath: session.codingPath)

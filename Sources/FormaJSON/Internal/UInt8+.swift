@@ -19,11 +19,16 @@ extension UInt8 {
     @usableFromInline static let _9 = UInt8(ascii: "9")
 
     @usableFromInline static let _a = UInt8(ascii: "a")
+    @usableFromInline static let _b = UInt8(ascii: "b")
     @usableFromInline static let _z = UInt8(ascii: "z")
     @usableFromInline static let _dollar = UInt8(ascii: "$")
     @usableFromInline static let _underscore = UInt8(ascii: "_")
     @usableFromInline static let _e = UInt8(ascii: "e")
     @usableFromInline static let _f = UInt8(ascii: "f")
+    @usableFromInline static let _n = UInt8(ascii: "n")
+    @usableFromInline static let _r = UInt8(ascii: "r")
+    @usableFromInline static let _u = UInt8(ascii: "u")
+    @usableFromInline static let _v = UInt8(ascii: "v")
     @usableFromInline static let _x = UInt8(ascii: "x")
 
     @usableFromInline static let _A = UInt8(ascii: "A")
