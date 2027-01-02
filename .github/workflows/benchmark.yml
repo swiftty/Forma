@@ -135,7 +135,7 @@ jobs:
           TRUSTED_DIR: trusted
           OUTPUT_DIR: ${{ runner.temp }}/benchmark-result-decode
         run: bash trusted/.github/scripts/run-benchmark.sh
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: benchmark-decode
           path: ${{ runner.temp }}/benchmark-result-decode
@@ -177,7 +177,7 @@ jobs:
           TRUSTED_DIR: trusted
           OUTPUT_DIR: ${{ runner.temp }}/benchmark-result-encode
         run: bash trusted/.github/scripts/run-benchmark.sh
-      - uses: actions/upload-artifact@v4.6.2
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: benchmark-encode
           path: ${{ runner.temp }}/benchmark-result-encode
@@ -205,7 +205,7 @@ jobs:
           persist-credentials: false
       - name: Download decode results
         if: needs.benchmark-decode.result == 'success'
-        uses: actions/download-artifact@v4.3.0
+        uses: actions/download-artifact@v8.0.2
         with:
           name: benchmark-decode
           path: ${{ runner.temp }}/benchmark-results/decode
@@ -253,7 +253,7 @@ jobs:
           message-file: ${{ steps.prepare-decode.outputs.message_file }}
       - name: Download encode results
         if: needs.benchmark-encode.result == 'success'
-        uses: actions/download-artifact@v4.3.0
+        uses: actions/download-artifact@v8.0.2
         with:
           name: benchmark-encode
           path: ${{ runner.temp }}/benchmark-results/encode
