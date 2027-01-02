@@ -38,6 +38,16 @@ Subcommands:
 
     set-status --input PATH --action benchmark --status Success
         Print the comment body with one action's status line updated.
+
+    update-panel-status --comment-json PATH --repository OWNER/REPO \
+            --pr-number N --action benchmark --status Success
+        Print the comment body with one action's status line updated,
+        but only when the comment JSON describes the bot's panel
+        comment on the given pull request: the author must be
+        ``github-actions[bot]``, the body must carry the panel
+        marker, and ``issue_url`` must point at the given PR.
+        Exits 1 (without printing a body) for a comment that fails
+        validation, and 2 for invalid arguments.
 """
 
 import argparse
@@ -229,6 +239,54 @@ def cmd_set_status(args):
     return 0
 
 
+def _is_numeric_id(value):
+    # JSON comment ids arrive as ints; accept digit strings as well.
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value > 0
+    return isinstance(value, str) and value.isdigit() and int(value) > 0
+
+
+def _validate_panel_comment(comment, repository, pr_number):
+    """Return a reason string if ``comment`` is not the bot's panel
+    comment on ``pr_number`` of ``repository``, else None. Guards
+    against a caller (e.g. a workflow_dispatch input) naming an
+    arbitrary comment to update."""
+    if not isinstance(comment, dict):
+        return "comment JSON is not an object"
+    if not _is_numeric_id(comment.get("id")):
+        return f"comment id {comment.get('id')!r} is not a positive integer"
+    user = comment.get("user") or {}
+    if user.get("login") != BOT_LOGIN:
+        return f"comment author {user.get('login')!r} is not {BOT_LOGIN!r}"
+    if not has_panel_marker(comment.get("body")):
+        return "comment has no panel marker"
+    expected_issue_url = f"https://api.github.com/repos/{repository}/issues/{pr_number}"
+    if comment.get("issue_url") != expected_issue_url:
+        return f"comment issue_url {comment.get('issue_url')!r} is not {expected_issue_url!r}"
+    return None
+
+
+def cmd_update_panel_status(args):
+    if args.action not in ACTIONS:
+        print(f"pr-comment: unknown action {args.action!r}", file=sys.stderr)
+        return 2
+    if args.status not in STATUSES:
+        print(f"pr-comment: unknown status {args.status!r}", file=sys.stderr)
+        return 2
+    if not args.repository or not _is_numeric_id(args.pr_number):
+        print("pr-comment: need --repository and a positive integer --pr-number", file=sys.stderr)
+        return 2
+    comment = _load_json(args.comment_json)
+    reason = _validate_panel_comment(comment, args.repository, int(args.pr_number))
+    if reason is not None:
+        print(f"pr-comment: refusing to update panel comment: {reason}", file=sys.stderr)
+        return 1
+    sys.stdout.write(set_status(comment.get("body") or "", args.action, args.status))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -253,6 +311,16 @@ def main(argv=None):
     status.add_argument("--action", required=True)
     status.add_argument("--status", required=True, choices=sorted(STATUSES))
     status.set_defaults(func=cmd_set_status)
+
+    update = subparsers.add_parser(
+        "update-panel-status", help="Validate a panel comment JSON and update its status line"
+    )
+    update.add_argument("--comment-json", required=True, help="Full comment JSON from the API")
+    update.add_argument("--repository", required=True, help="owner/repo of the pull request")
+    update.add_argument("--pr-number", required=True, help="Pull request number")
+    update.add_argument("--action", required=True)
+    update.add_argument("--status", required=True, choices=sorted(STATUSES))
+    update.set_defaults(func=cmd_update_panel_status)
 
     args = parser.parse_args(argv)
     return args.func(args)

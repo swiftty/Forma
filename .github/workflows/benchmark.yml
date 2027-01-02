@@ -2,18 +2,39 @@ name: performance
 
 # xcode-27 benchmarks, started only on demand. The trigger is the bot's
 # "Actions" panel comment on a pull request: a maintainer ticks
-# "- [ ] Run benchmark on macOS" and pr-comment.yml dispatches this workflow
-# (workflow_dispatch) with the PR number. The ubuntu-latest benchmarks
-# in benchmark-ubuntu.yml run on every push to main and every pull
-# request instead. The benchmark work itself is shared with
-# benchmark-ubuntu.yml via the .github/actions/benchmark composite
-# action.
+# "- [ ] Run benchmark on macOS" and pr-comment.yml dispatches this
+# workflow (workflow_dispatch) with the PR number. The ubuntu-latest
+# benchmarks in benchmark-ubuntu.yml run on every push to main and
+# every pull request instead, through the shared
+# .github/actions/benchmark composite action.
 #
-# This workflow itself never runs PR code with a privileged token: it
-# only resolves the PR head (sha / fork repo) and checks it out with
-# contents: read before invoking the shared benchmark action. The panel
-# comment's status is updated to Success / Failure by
-# update-panel-status below.
+# Trust boundaries (workflow_dispatch runs this file from the default
+# branch, so the `run:` blocks below are trusted; files loaded from
+# the PR checkout are not):
+#
+#   resolve-head      GitHub API only.
+#                     permissions: contents: read, pull-requests: read
+#   benchmark-*       Executes untrusted PR code (swift package
+#                     benchmark), so it gets contents: read only,
+#                     persist-credentials: false, and no secrets or
+#                     token. It checks out the PR head, then a
+#                     separate default-branch checkout, and runs the
+#                     trusted .github/scripts/run-benchmark.sh from
+#                     that checkout. Never invoke the PR checkout's
+#                     .github/actions, scripts, or plot code here.
+#                     Results are handed on as an artifact.
+#   publish           No PR code. Checks out the default branch,
+#                     downloads the artifacts, and posts the results
+#                     with secrets.PR_ATTACHMENT_TOKEN || github.token.
+#   update-panel-status
+#                     No PR code. Checks out the default branch and
+#                     updates the panel comment only after validating
+#                     it is the bot's panel comment on this PR
+#                     (pr-comment.py update-panel-status).
+#
+# Do not share secrets or a writable token between the benchmark
+# jobs and the publish / panel jobs, and do not move comment
+# posting back into the benchmark jobs.
 
 on:
   workflow_dispatch:
@@ -60,66 +81,224 @@ jobs:
             echo "::error::Unsupported action: $ACTION"
             exit 1
           fi
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid pull request number: $PR_NUMBER"
+            exit 1
+          fi
           state="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq .state)"
           if [ "$state" != "open" ]; then
             echo "::error::Pull request $PR_NUMBER is not open (state: $state)"
             exit 1
           fi
           head="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '{sha: .head.sha, repo: .head.repo.full_name}')"
-          echo "head_sha=$(printf '%s' "$head" | jq -r .sha)" >> "$GITHUB_OUTPUT"
-          echo "head_repo=$(printf '%s' "$head" | jq -r .repo)" >> "$GITHUB_OUTPUT"
+          head_sha="$(printf '%s' "$head" | jq -r .sha)"
+          head_repo="$(printf '%s' "$head" | jq -r .repo)"
+          if [ -z "$head_sha" ] || [ -z "$head_repo" ] || [ "$head_repo" = "null" ]; then
+            echo "::error::Could not resolve the head of pull request $PR_NUMBER."
+            exit 1
+          fi
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
+          echo "head_repo=$head_repo" >> "$GITHUB_OUTPUT"
 
   benchmark-decode:
     needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 40
+    # Untrusted PR code runs below: read-only, no secrets, no token.
     permissions:
       contents: read
-      pull-requests: write
     steps:
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: |
+          # renovate-xcodereleases: runs-on=xcode-27
+          sudo xcode-select --switch "/Applications/Xcode_27.3.app"
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.resolve-head.outputs.head_sha }}
           repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/benchmark
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
         with:
-          target: FormaDecoderBenchmark
-          slug: decode
-          heading: "Decoder Performance comparison"
-          comment_key: performance-report-decode
-          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          main_baseline_optional: "false"
-          comment: "true"
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          path: trusted
+      - name: Run benchmark
+        env:
+          TARGET: FormaDecoderBenchmark
+          SLUG: decode
+          HEADING: "Decoder Performance comparison"
+          MAIN_BASELINE_OPTIONAL: "false"
+          SKIP_MAIN_BASELINE: "false"
+          PR_DIR: "."
+          TRUSTED_DIR: trusted
+          OUTPUT_DIR: ${{ runner.temp }}/benchmark-result-decode
+        run: bash trusted/.github/scripts/run-benchmark.sh
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: benchmark-decode
+          path: ${{ runner.temp }}/benchmark-result-decode
+          if-no-files-found: error
+          retention-days: 7
 
   benchmark-encode:
     needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 30
+    # Untrusted PR code runs below: read-only, no secrets, no token.
     permissions:
       contents: read
-      pull-requests: write
     steps:
+      - name: Select Xcode
+        if: runner.os == 'macOS'
+        run: |
+          # renovate-xcodereleases: runs-on=xcode-27
+          sudo xcode-select --switch "/Applications/Xcode_27.3.app"
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ needs.resolve-head.outputs.head_sha }}
           repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/benchmark
+          persist-credentials: false
+      - uses: actions/checkout@v7.0.1
         with:
-          target: FormaEncoderBenchmark
-          slug: encode
-          heading: "Encoder performance comparison"
-          comment_key: performance-report-encode
-          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          main_baseline_optional: "false"
-          comment: "true"
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          path: trusted
+      - name: Run benchmark
+        env:
+          TARGET: FormaEncoderBenchmark
+          SLUG: encode
+          HEADING: "Encoder performance comparison"
+          MAIN_BASELINE_OPTIONAL: "false"
+          SKIP_MAIN_BASELINE: "false"
+          PR_DIR: "."
+          TRUSTED_DIR: trusted
+          OUTPUT_DIR: ${{ runner.temp }}/benchmark-result-encode
+        run: bash trusted/.github/scripts/run-benchmark.sh
+      - uses: actions/upload-artifact@v4.6.2
+        with:
+          name: benchmark-encode
+          path: ${{ runner.temp }}/benchmark-result-encode
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    # Post the benchmark results as PR comments. Runs no PR code, so
+    # it may use a writable token and secrets. Posts for each
+    # benchmark job that succeeded, even if the other one failed.
+    needs: [benchmark-decode, benchmark-encode]
+    if: >-
+      always()
+      && (needs.benchmark-decode.result == 'success'
+          || needs.benchmark-encode.result == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Download decode results
+        if: needs.benchmark-decode.result == 'success'
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: benchmark-decode
+          path: ${{ runner.temp }}/benchmark-results/decode
+      - name: Prepare decode comment
+        id: prepare-decode
+        if: needs.benchmark-decode.result == 'success'
+        env:
+          HEADING: "Decoder Performance comparison"
+          DOWNLOAD_DIR: ${{ runner.temp }}/benchmark-results/decode
+          MESSAGE_FILE: ${{ runner.temp }}/message-decode.md
+        run: |
+          table="$(cat "$DOWNLOAD_DIR/plots-table.md")"
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            table="$(printf '%s' "$table" | sed "s|!\[]($name)|![]($DOWNLOAD_DIR/plots/$name)|g")"
+          done < "$DOWNLOAD_DIR/attach.txt"
+          {
+            echo "## $HEADING"
+            echo
+            echo "$table"
+            echo
+            echo "[Benchmark workflow](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+          } > "$MESSAGE_FILE"
+          attach=""
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            attach+="$DOWNLOAD_DIR/plots/$name"$'\n'
+          done < "$DOWNLOAD_DIR/attach.txt"
+          {
+            echo "attach<<EOF"
+            printf '%s' "$attach"
+            echo "EOF"
+            echo "message_file=$MESSAGE_FILE"
+          } >> "$GITHUB_OUTPUT"
+      - name: Comment decode results
+        if: needs.benchmark-decode.result == 'success'
+        uses: swiftty/gha-comment-pull-request@v0.0.1
+        with:
+          comment-key: performance-report-decode
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          attach: ${{ steps.prepare-decode.outputs.attach }}
+          message-file: ${{ steps.prepare-decode.outputs.message_file }}
+      - name: Download encode results
+        if: needs.benchmark-encode.result == 'success'
+        uses: actions/download-artifact@v4.3.0
+        with:
+          name: benchmark-encode
+          path: ${{ runner.temp }}/benchmark-results/encode
+      - name: Prepare encode comment
+        id: prepare-encode
+        if: needs.benchmark-encode.result == 'success'
+        env:
+          HEADING: "Encoder performance comparison"
+          DOWNLOAD_DIR: ${{ runner.temp }}/benchmark-results/encode
+          MESSAGE_FILE: ${{ runner.temp }}/message-encode.md
+        run: |
+          table="$(cat "$DOWNLOAD_DIR/plots-table.md")"
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            table="$(printf '%s' "$table" | sed "s|!\[]($name)|![]($DOWNLOAD_DIR/plots/$name)|g")"
+          done < "$DOWNLOAD_DIR/attach.txt"
+          {
+            echo "## $HEADING"
+            echo
+            echo "$table"
+            echo
+            echo "[Benchmark workflow](https://github.com/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})"
+          } > "$MESSAGE_FILE"
+          attach=""
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            attach+="$DOWNLOAD_DIR/plots/$name"$'\n'
+          done < "$DOWNLOAD_DIR/attach.txt"
+          {
+            echo "attach<<EOF"
+            printf '%s' "$attach"
+            echo "EOF"
+            echo "message_file=$MESSAGE_FILE"
+          } >> "$GITHUB_OUTPUT"
+      - name: Comment encode results
+        if: needs.benchmark-encode.result == 'success'
+        uses: swiftty/gha-comment-pull-request@v0.0.1
+        with:
+          comment-key: performance-report-encode
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          attach: ${{ steps.prepare-encode.outputs.attach }}
+          message-file: ${{ steps.prepare-encode.outputs.message_file }}
 
   update-panel-status:
-    # Report the outcome on the Actions panel comment that triggered this
-    # run. Only runs when the panel comment ID was passed in; manual
-    # dispatches without one skip this job. Always runs, so failures are
-    # reported too, and never fails the workflow itself.
+    # Report the outcome on the Actions panel comment that triggered
+    # this run. Only runs when the panel comment ID was passed in;
+    # manual dispatches without one skip this job. Always runs, so
+    # failures are reported too, and never fails the workflow itself.
     needs: [benchmark-decode, benchmark-encode]
     if: >-
       always()
@@ -128,14 +307,18 @@ jobs:
     permissions:
       contents: read
       issues: write
+      pull-requests: read
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
       - name: Update panel status
         env:
           GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
           COMMENT_ID: ${{ inputs.panel_comment_id }}
+          PR_NUMBER: ${{ inputs.pr_number }}
           DECODE_RESULT: ${{ needs.benchmark-decode.result }}
           ENCODE_RESULT: ${{ needs.benchmark-encode.result }}
         run: |
@@ -144,16 +327,32 @@ jobs:
           else
             status="Failure"
           fi
-          if ! gh api "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" --jq .body \
-            > "$RUNNER_TEMP/comment-body.txt"; then
+          if ! [[ "$COMMENT_ID" =~ ^[0-9]+$ ]] || ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::warning::Invalid panel comment ID or PR number; skipping status update."
+            exit 0
+          fi
+          state="$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER" --jq .state 2>/dev/null || echo "")"
+          if [ "$state" != "open" ]; then
+            echo "::warning::Pull request $PR_NUMBER is not open (state: $state); skipping status update."
+            exit 0
+          fi
+          if ! gh api "repos/$REPOSITORY/issues/comments/$COMMENT_ID" \
+            > "$RUNNER_TEMP/panel-comment.json"; then
             echo "::warning::Could not read panel comment $COMMENT_ID; skipping status update."
             exit 0
           fi
-          python3 .github/scripts/pr-comment.py set-status \
-            --input "$RUNNER_TEMP/comment-body.txt" \
+          # Only update a comment that is verified to be the bot's
+          # panel comment on this PR; refuse anything else.
+          if ! python3 .github/scripts/pr-comment.py update-panel-status \
+            --comment-json "$RUNNER_TEMP/panel-comment.json" \
+            --repository "$REPOSITORY" \
+            --pr-number "$PR_NUMBER" \
             --action benchmark \
             --status "$status" \
-            > "$RUNNER_TEMP/comment-body-updated.txt"
-          gh api --method PATCH "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" \
-            --field body="$(cat "$RUNNER_TEMP/comment-body-updated.txt")" \
+            > "$RUNNER_TEMP/panel-comment-updated.txt"; then
+            echo "::warning::Comment $COMMENT_ID is not the bot's panel comment on PR $PR_NUMBER; skipping status update."
+            exit 0
+          fi
+          gh api --method PATCH "repos/$REPOSITORY/issues/comments/$COMMENT_ID" \
+            --field body="$(cat "$RUNNER_TEMP/panel-comment-updated.txt")" \
             || echo "::warning::Could not update panel comment $COMMENT_ID status."
