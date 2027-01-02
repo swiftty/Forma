@@ -5,12 +5,15 @@ name: performance
 # "- [ ] Run benchmark on macOS" and pr-comment.yml dispatches this workflow
 # (workflow_dispatch) with the PR number. The ubuntu-latest benchmarks
 # in benchmark-ubuntu.yml run on every push to main and every pull
-# request instead.
+# request instead. The benchmark work itself is shared with
+# benchmark-ubuntu.yml via the .github/actions/benchmark composite
+# action.
 #
 # This workflow itself never runs PR code with a privileged token: it
 # only resolves the PR head (sha / fork repo) and checks it out with
-# contents: read, then runs the benchmarks. The panel comment's status
-# is updated to Success / Failure by update-panel-status below.
+# contents: read before invoking the shared benchmark action. The panel
+# comment's status is updated to Success / Failure by
+# update-panel-status below.
 
 on:
   workflow_dispatch:
@@ -79,106 +82,15 @@ jobs:
           ref: ${{ needs.resolve-head.outputs.head_sha }}
           repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/setup
-      - uses: $/.github/actions/fixtures
-      - name: Update PR baseline
-        run: |
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request --target FormaDecoderBenchmark --no-progress --quiet
-      - name: Update main baseline
-        run: |
-          # Checkout is the PR head (possibly a fork), so fetch main from
-          # the base repository instead of relying on a local main branch.
-          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch --no-tags upstream main
-          git checkout FETCH_HEAD
-
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update main --target FormaDecoderBenchmark --no-progress --quiet
-      - name: Compare benchmarks
-        run: |
-          git checkout -
-
-          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
-            --format markdown \
-            --no-progress \
-            --quiet > benchmark-compare.md
-
-          echo "## Decoder Performance comparison" >> "$GITHUB_STEP_SUMMARY"
-          cat benchmark-compare.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Check regression
-        shell: bash
-        run: |
-          set +e
-
-          swift package --package-path Benchmarks benchmark baseline check main pull_request \
-            --format markdown > benchmark-check.md
-
-          cat benchmark-check.md >> "$GITHUB_STEP_SUMMARY"
-
-          exit 0
-      - name: Export percentile data
-        run: |
-          data_dir="${{ runner.temp }}/benchmark-percentiles-decode"
-          mkdir -p "$data_dir"
-
-          # The benchmark command plugin runs sandboxed on macOS, so writing
-          # outside the package directory needs an explicit allow.
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory "$data_dir" \
-            benchmark baseline read \
-            main pull_request \
-            --target FormaDecoderBenchmark \
-            --format histogramPercentiles \
-            --path "$data_dir" \
-            --quiet
-      - name: Plot benchmark results
-        id: plots
-        run: |
-          files="$(python3 Benchmarks/plot-benchmarks.py \
-            "${{ runner.temp }}/benchmark-percentiles-decode" \
-            "${{ runner.temp }}/benchmark-plots-decode")"
-
-          paths=()
-          while IFS= read -r path; do
-            if [ -n "$path" ]; then
-              paths+=("$path")
-            fi
-          done <<< "$files"
-
-          # One 1-column table per file, titled by file name.
-          table=""
-          for path in "${paths[@]}"; do
-            table+="| ${path##*/} |"$'\n'
-            table+="| --- |"$'\n'
-            table+="| ![]($path) |"$'\n\n'
-          done
-
-          echo "$files"
-          echo "$table"
-
-          {
-            echo "attach<<EOF"
-            echo "$files"
-            echo "EOF"
-            echo "table<<EOF"
-            echo "$table"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Comment on PR
-        uses: swiftty/gha-comment-pull-request@v0.0.1
+      - uses: $/.github/actions/benchmark
         with:
-          comment-key: performance-report
-          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          attach: ${{ steps.plots.outputs.attach }}
-          message: |
-            ## Decoder Performance comparison
-
-            ${{ steps.plots.outputs.table }}
-
-            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          target: FormaDecoderBenchmark
+          slug: decode
+          heading: "Decoder Performance comparison"
+          comment_key: performance-report-decode
+          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          main_baseline_optional: "false"
+          comment: "true"
 
   benchmark-encode:
     needs: resolve-head
@@ -193,117 +105,15 @@ jobs:
           ref: ${{ needs.resolve-head.outputs.head_sha }}
           repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/setup
-      - uses: $/.github/actions/fixtures
-      - name: Update PR baseline
-        run: |
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
-      - name: Update main baseline
-        run: |
-          # Checkout is the PR head (possibly a fork), so fetch main from
-          # the base repository instead of relying on a local main branch.
-          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
-          git fetch --no-tags upstream main
-          git checkout FETCH_HEAD
-
-          # The target only exists on main once the PR that adds it is merged.
-          if [ -d Benchmarks/FormaEncoderBenchmark ]; then
-            swift package --package-path Benchmarks \
-              --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-              benchmark baseline update main --target FormaEncoderBenchmark --no-progress --quiet
-          else
-            echo "FormaEncoderBenchmark does not exist on main yet; skipping."
-          fi
-      - name: Compare benchmarks
-        run: |
-          git checkout -
-
-          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
-            --format markdown \
-            --no-progress \
-            --quiet > benchmark-compare-encode.md \
-            || echo "No encoder baseline on main yet; it will be compared after this PR is merged." > benchmark-compare-encode.md
-
-          echo "## Encoder performance comparison" >> "$GITHUB_STEP_SUMMARY"
-          cat benchmark-compare-encode.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Check regression
-        shell: bash
-        run: |
-          set +e
-
-          swift package --package-path Benchmarks benchmark baseline check main pull_request \
-            --format markdown > benchmark-check-encode.md
-
-          cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
-
-          exit 0
-      - name: Export percentile data
-        run: |
-          data_dir="${{ runner.temp }}/benchmark-percentiles-encode"
-          mkdir -p "$data_dir"
-
-          baselines=(pull_request)
-          if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
-            baselines=(main pull_request)
-          fi
-
-          # The benchmark command plugin runs sandboxed on macOS, so writing
-          # outside the package directory needs an explicit allow.
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory "$data_dir" \
-            benchmark baseline read \
-            "${baselines[@]}" \
-            --target FormaEncoderBenchmark \
-            --format histogramPercentiles \
-            --path "$data_dir" \
-            --quiet
-      - name: Plot benchmark results
-        id: plots
-        run: |
-          files="$(python3 Benchmarks/plot-benchmarks.py \
-            "${{ runner.temp }}/benchmark-percentiles-encode" \
-            "${{ runner.temp }}/benchmark-plots-encode")"
-
-          paths=()
-          while IFS= read -r path; do
-            if [ -n "$path" ]; then
-              paths+=("$path")
-            fi
-          done <<< "$files"
-
-          # One 1-column table per file, titled by file name.
-          table=""
-          for path in "${paths[@]}"; do
-            table+="| ${path##*/} |"$'\n'
-            table+="| --- |"$'\n'
-            table+="| ![]($path) |"$'\n\n'
-          done
-
-          echo "$files"
-          echo "$table"
-
-          {
-            echo "attach<<EOF"
-            echo "$files"
-            echo "EOF"
-            echo "table<<EOF"
-            echo "$table"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Comment on PR
-        uses: swiftty/gha-comment-pull-request@v0.0.1
+      - uses: $/.github/actions/benchmark
         with:
-          comment-key: performance-report-encode
-          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          attach: ${{ steps.plots.outputs.attach }}
-          message: |
-            ## Encoder performance comparison
-
-            ${{ steps.plots.outputs.table }}
-
-            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          target: FormaEncoderBenchmark
+          slug: encode
+          heading: "Encoder performance comparison"
+          comment_key: performance-report-encode
+          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          main_baseline_optional: "false"
+          comment: "true"
 
   update-panel-status:
     # Report the outcome on the Actions panel comment that triggered this

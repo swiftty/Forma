@@ -1,0 +1,170 @@
+name: Benchmark
+description: "Run one benchmark target against the main baseline, plot percentiles and comment the result on the PR. The caller must check out the code first (with fetch-depth: 0); this action runs setup and fixtures itself."
+inputs:
+  target:
+    description: Benchmark target, e.g. FormaDecoderBenchmark
+    required: true
+  slug:
+    description: Short name for result files and directories, e.g. decode
+    required: true
+  heading:
+    description: Report heading, e.g. "Decoder Performance comparison"
+    required: true
+  comment_key:
+    description: Key identifying the PR result comment
+    required: true
+  github_token:
+    description: Token for the result comment (e.g. secrets.PR_ATTACHMENT_TOKEN || github.token)
+    required: true
+  main_baseline_optional:
+    description: Skip the main baseline (and compare against it) if the target does not exist on main yet
+    required: false
+    default: "false"
+  comment:
+    description: Comment the result on the PR
+    required: false
+    default: "true"
+runs:
+  using: "composite"
+  steps:
+    - uses: $/.github/actions/setup
+    - uses: $/.github/actions/fixtures
+    - name: Update PR baseline
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+      run: |
+        swift package --package-path Benchmarks \
+          --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+          benchmark baseline update pull_request --target "$TARGET" --no-progress --quiet
+    - name: Update main baseline
+      id: main-baseline
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        OPTIONAL: ${{ inputs.main_baseline_optional }}
+      run: |
+        # Fetch main from the base repository rather than relying on a
+        # local main branch, which may not exist when checking out a
+        # PR head from a fork.
+        git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
+        git fetch --no-tags upstream main
+        git checkout FETCH_HEAD
+
+        if [ "$OPTIONAL" = "true" ] && [ ! -d "Benchmarks/$TARGET" ]; then
+          echo "has_main_baseline=false" >> "$GITHUB_OUTPUT"
+          echo "$TARGET does not exist on main yet; skipping."
+        else
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+            benchmark baseline update main --target "$TARGET" --no-progress --quiet
+          echo "has_main_baseline=true" >> "$GITHUB_OUTPUT"
+        fi
+    - name: Compare benchmarks
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        SLUG: ${{ inputs.slug }}
+        HEADING: ${{ inputs.heading }}
+        HAS_MAIN: ${{ steps.main-baseline.outputs.has_main_baseline }}
+      run: |
+        git checkout -
+
+        if [ "$HAS_MAIN" != "true" ]; then
+          echo "No $TARGET baseline on main yet; it will be compared after this PR is merged." > "benchmark-compare-${SLUG}.md"
+        else
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
+            --format markdown \
+            --no-progress \
+            --quiet > "benchmark-compare-${SLUG}.md"
+        fi
+
+        echo "## $HEADING" >> "$GITHUB_STEP_SUMMARY"
+        cat "benchmark-compare-${SLUG}.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Check regression
+      shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
+      run: |
+        set +e
+
+        swift package --package-path Benchmarks benchmark baseline check main pull_request \
+          --format markdown > "benchmark-check-${SLUG}.md"
+
+        cat "benchmark-check-${SLUG}.md" >> "$GITHUB_STEP_SUMMARY"
+
+        exit 0
+    - name: Export percentile data
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        SLUG: ${{ inputs.slug }}
+        HAS_MAIN: ${{ steps.main-baseline.outputs.has_main_baseline }}
+      run: |
+        data_dir="${{ runner.temp }}/benchmark-percentiles-${SLUG}"
+        mkdir -p "$data_dir"
+
+        baselines=(pull_request)
+        if [ "$HAS_MAIN" = "true" ]; then
+          baselines=(main pull_request)
+        fi
+
+        # Writing outside the package directory needs an explicit allow
+        # (enforced on macOS; accepted on Linux).
+        swift package --package-path Benchmarks \
+          --allow-writing-to-directory "$data_dir" \
+          benchmark baseline read \
+          "${baselines[@]}" \
+          --target "$TARGET" \
+          --format histogramPercentiles \
+          --path "$data_dir" \
+          --quiet
+    - name: Plot benchmark results
+      id: plots
+      shell: bash
+      env:
+        SLUG: ${{ inputs.slug }}
+      run: |
+        files="$(python3 Benchmarks/plot-benchmarks.py \
+          "${{ runner.temp }}/benchmark-percentiles-${SLUG}" \
+          "${{ runner.temp }}/benchmark-plots-${SLUG}")"
+
+        paths=()
+        while IFS= read -r path; do
+          if [ -n "$path" ]; then
+            paths+=("$path")
+          fi
+        done <<< "$files"
+
+        # One 1-column table per file, titled by file name.
+        table=""
+        for path in "${paths[@]}"; do
+          table+="| ${path##*/} |"$'\n'
+          table+="| --- |"$'\n'
+          table+="| ![]($path) |"$'\n\n'
+        done
+
+        echo "$files"
+        echo "$table"
+
+        {
+          echo "attach<<EOF"
+          echo "$files"
+          echo "EOF"
+          echo "table<<EOF"
+          echo "$table"
+          echo "EOF"
+        } >> "$GITHUB_OUTPUT"
+    - name: Comment on PR
+      if: inputs.comment == 'true'
+      uses: swiftty/gha-comment-pull-request@v0.0.1
+      with:
+        comment-key: ${{ inputs.comment_key }}
+        github-token: ${{ inputs.github_token }}
+        attach: ${{ steps.plots.outputs.attach }}
+        message: |
+          ## ${{ inputs.heading }}
+
+          ${{ steps.plots.outputs.table }}
+
+          [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
