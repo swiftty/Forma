@@ -19,29 +19,26 @@ name: PR Comment Panel
 # box to unchecked with status Running. The dispatched workflow reports
 # Success / Failure back into the panel.
 #
-# The panel is posted by pull_request_target, which runs from the
-# default branch with a write token (a plain pull_request token from a
-# fork is read-only) and never checks out PR code. Only the default
+# The panel is posted by pull_request (opened / synchronize).
+# pull_request_target is deliberately not used: GitHub blocks it by
+# default in public repositories, and this job does not need its
+# elevated trust -- it only reads existing comments and posts one
+# comment, without running PR code.
+#
+# The workflow file itself is taken from the PR merge commit for
+# pull_request events, so post-panel must never run code from the PR:
+# it checks out only the default branch and runs only
+# .github/scripts/pr-comment.py from there, uses no secrets, and
+# takes the PR number from the event via an environment variable.
+# Posting a comment needs a writable GITHUB_TOKEN, which GitHub
+# forces to read-only for pull requests from forks regardless of the
+# permissions declared here, so post-panel only runs for
+# same-repository pull requests (head.repo == this repository) and
+# skips fork pull requests instead of failing. Only the default
 # branch version of this workflow runs for issue_comment events.
-#
-# This repository is public, and GitHub blocks pull_request_target by
-# default in public repositories (startup_failure: "GitHub restricts
-# `pull_request_target` on public repositories by default"). A
-# repository-level Actions policy therefore allows this workflow file
-# only, for the pull_request_target and issue_comment events:
-#
-#   Settings > Actions > Policies > "Allow PR Comment Panel events"
-#   (active, restrict_action_events, workflow_path:
-#   .github/workflows/pr-comment.yml)
-#
-# That exception is safe here: post-panel checks out only the default
-# branch, runs only .github/scripts/pr-comment.py from it, uses no
-# secrets, and requests only contents: read + issues: write. Do not
-# extend the policy to other workflows, and do not check out PR code
-# in this workflow without revisiting that justification.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize]
   issue_comment:
     types: [edited]
@@ -52,11 +49,16 @@ concurrency:
 
 jobs:
   post-panel:
-    if: github.event_name == 'pull_request_target'
+    # Fork pull requests get a read-only GITHUB_TOKEN, so posting the
+    # panel would fail with a 403; skip them instead.
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     permissions:
       contents: read
       issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
