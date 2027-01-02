@@ -244,6 +244,9 @@ jobs:
         if: needs.benchmark-decode.result == 'success'
         uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
+          # workflow_dispatch has no github.event.pull_request, so the
+          # PR number must be passed explicitly.
+          pull-request-number: ${{ inputs.pr_number }}
           comment-key: performance-report-decode
           github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.prepare-decode.outputs.attach }}
@@ -289,6 +292,9 @@ jobs:
         if: needs.benchmark-encode.result == 'success'
         uses: swiftty/gha-comment-pull-request@v0.0.1
         with:
+          # workflow_dispatch has no github.event.pull_request, so the
+          # PR number must be passed explicitly.
+          pull-request-number: ${{ inputs.pr_number }}
           comment-key: performance-report-encode
           github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           attach: ${{ steps.prepare-encode.outputs.attach }}
