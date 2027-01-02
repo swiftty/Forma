@@ -525,13 +525,55 @@ extension JSONReader {
             )
         }
 
-        // Escaped strings: locate the closing quote, then decode into
-        // exact-capacity String storage.
-        cursor = start
-        guard source[start.incremented()] == ._backSlash else { return nil }
-        var index = contentOffset
+        // Escaped strings: the initial scan stopped at the first reverse
+        // solidus (or at a byte that needs the general parser). Locate the
+        // closing quote, then decode into exact-capacity String storage.
+        guard source[cursor] == ._backSlash else {
+            cursor = start
+            return nil
+        }
+        var index = cursor.value
 
         while index < count {
+            // `base[index]` is a reverse solidus here.
+            index += 1
+            guard index < count else {
+                cursor = start
+                return nil
+            }
+            let escaped = base[index]
+            if escaped == ._newline || escaped == ._return {
+                cursor = start
+                return nil
+            }
+            if escaped >= 0x80,
+                let scalar = source[scalar: Cursor(value: index)],
+                (source.lengthForLineTerminator(scalar, at: Cursor(value: index)) ?? 0) > 0
+            {
+                cursor = start
+                return nil
+            }
+            switch escaped {
+            case ._u: index += 5
+            case ._x: index += 3
+            default: index += 1
+            }
+            guard index <= count else {
+                cursor = start
+                return nil
+            }
+
+            // Skip the ordinary bytes up to the next quote or escape.
+            index = source.scanStringContent(
+                from: Cursor(value: index),
+                quote: quoteByte,
+                stoppingAtLineBreaks: true,
+                stoppingAtNonASCII: !source.isKnownUTF8,
+            ).value
+            guard index < count else {
+                cursor = start
+                return nil
+            }
             let byte = base[index]
             if byte == quoteByte {
                 let endCursor = Cursor(value: index + 1)
@@ -540,46 +582,23 @@ extension JSONReader {
                     return nil
                 }
                 cursor = endCursor
-                return decodeEscapedString(
+                let decoded = decodeEscapedString(
                     from: contentOffset,
                     to: index,
                     base: base,
                     end: end,
                 )
+                if decoded == nil {
+                    cursor = start
+                }
+                return decoded
             }
-
             if byte == ._backSlash {
-                index += 1
-                guard index < count else {
-                    cursor = start
-                    return nil
-                }
-                let escaped = base[index]
-                if escaped == ._newline || escaped == ._return {
-                    cursor = start
-                    return nil
-                }
-                if escaped >= 0x80,
-                    let scalar = source[scalar: Cursor(value: index)],
-                    (source.lengthForLineTerminator(scalar, at: Cursor(value: index)) ?? 0) > 0
-                {
-                    cursor = start
-                    return nil
-                }
-                switch escaped {
-                case UInt8(ascii: "u"): index += 5
-                case UInt8(ascii: "x"): index += 3
-                default: index += 1
-                }
                 continue
             }
 
-            if byte == ._newline || byte == ._return {
-                cursor = start
-                return nil
-            }
-
-            index += 1
+            cursor = start
+            return nil
         }
 
         cursor = start
@@ -617,27 +636,225 @@ extension JSONReader {
                     continue
                 }
 
-                var cursor = Cursor(value: index + 1)
-                guard
-                    let escaped = source[scalar: cursor],
-                    (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
-                    let scalarValue = try? source._decodedEscapeScalar(
-                        escaped, from: &cursor, in: cursor..<end,
-                    )
-                else {
+                // Fast path for the common one- and two-byte escapes. Only
+                // non-ASCII escaped characters take the scalar decoder below.
+                let escapeStart = index
+                index += 1
+                guard index < contentEnd else {
                     failed = true
                     return 0
                 }
-                let scalar = Unicode.Scalar(scalarValue) ?? Unicode.Scalar(0xFFFD)!
-                guard out + scalar.utf8.count <= capacity else {
+                let escapedByte = base[index]
+
+                guard escapedByte < 0x80 else {
+                    var cursor = Cursor(value: escapeStart + 1)
+                    guard
+                        let escaped = source[scalar: cursor],
+                        (source.lengthForLineTerminator(escaped, at: cursor) ?? 0) == 0,
+                        let scalarValue = try? source._decodedEscapeScalar(
+                            escaped, from: &cursor, in: cursor..<end,
+                        )
+                    else {
+                        failed = true
+                        return 0
+                    }
+                    let scalar = Unicode.Scalar(scalarValue) ?? Unicode.Scalar(0xFFFD)!
+                    guard out + scalar.utf8.count <= capacity else {
+                        failed = true
+                        return 0
+                    }
+                    for encoded in scalar.utf8 {
+                        outBase.storeBytes(of: encoded, toByteOffset: out, as: UInt8.self)
+                        out += 1
+                    }
+                    index = cursor.value
+                    continue
+                }
+
+                let scalarValue: UInt32
+                switch escapedByte {
+                case ._doubleQuote:
+                    scalarValue = 0x22
+                    index += 1
+
+                case ._singleQuote:
+                    scalarValue = 0x27
+                    index += 1
+
+                case ._backSlash:
+                    scalarValue = 0x5C
+                    index += 1
+
+                case ._slash:
+                    scalarValue = 0x2F
+                    index += 1
+
+                case ._b:
+                    scalarValue = 0x08
+                    index += 1
+
+                case ._f:
+                    scalarValue = 0x0C
+                    index += 1
+
+                case ._n:
+                    scalarValue = 0x0A
+                    index += 1
+
+                case ._r:
+                    scalarValue = 0x0D
+                    index += 1
+
+                case ._lowercaseT:
+                    scalarValue = 0x09
+                    index += 1
+
+                case ._v:
+                    scalarValue = 0x0B
+                    index += 1
+
+                case ._0:
+                    let next = index + 1
+                    if next < contentEnd, base[next] >= ._0, base[next] <= ._9 {
+                        failed = true
+                        return 0
+                    }
+                    scalarValue = 0
+                    index = next
+
+                case ._1 ... ._9:
                     failed = true
                     return 0
+
+                case ._x:
+                    guard index + 2 < contentEnd,
+                        let high = base[index + 1]._hexDigitValue,
+                        let low = base[index + 2]._hexDigitValue
+                    else {
+                        failed = true
+                        return 0
+                    }
+                    scalarValue = (UInt32(high) << 4) | UInt32(low)
+                    index += 3
+
+                case ._u:
+                    guard index + 4 < contentEnd,
+                        let h0 = base[index + 1]._hexDigitValue,
+                        let h1 = base[index + 2]._hexDigitValue,
+                        let h2 = base[index + 3]._hexDigitValue,
+                        let h3 = base[index + 4]._hexDigitValue
+                    else {
+                        failed = true
+                        return 0
+                    }
+                    let codeUnit =
+                        (UInt32(h0) << 12) | (UInt32(h1) << 8) | (UInt32(h2) << 4) | UInt32(h3)
+                    index += 5
+
+                    if 0xD800 ... 0xDBFF ~= codeUnit {
+                        if index + 6 <= contentEnd,
+                            base[index] == ._backSlash,
+                            base[index + 1] == ._u,
+                            let l0 = base[index + 2]._hexDigitValue,
+                            let l1 = base[index + 3]._hexDigitValue,
+                            let l2 = base[index + 4]._hexDigitValue,
+                            let l3 = base[index + 5]._hexDigitValue
+                        {
+                            let lowUnit =
+                                (UInt32(l0) << 12) | (UInt32(l1) << 8) | (UInt32(l2) << 4) | UInt32(l3)
+                            if 0xDC00 ... 0xDFFF ~= lowUnit {
+                                scalarValue =
+                                    0x10000 + ((codeUnit - 0xD800) << 10) + (lowUnit - 0xDC00)
+                                index += 6
+                            } else {
+                                scalarValue = 0xFFFD
+                            }
+                        } else {
+                            scalarValue = 0xFFFD
+                        }
+                    } else if 0xDC00 ... 0xDFFF ~= codeUnit {
+                        scalarValue = 0xFFFD
+                    } else {
+                        scalarValue = codeUnit
+                    }
+
+                default:
+                    // JSON5 allows any ASCII character to be escaped.
+                    scalarValue = UInt32(escapedByte)
+                    index += 1
                 }
-                for encoded in scalar.utf8 {
-                    outBase.storeBytes(of: encoded, toByteOffset: out, as: UInt8.self)
+
+                if scalarValue < 0x80 {
+                    guard out < capacity else {
+                        failed = true
+                        return 0
+                    }
+                    outBase.storeBytes(of: UInt8(scalarValue), toByteOffset: out, as: UInt8.self)
                     out += 1
+                } else if scalarValue < 0x800 {
+                    guard out + 2 <= capacity else {
+                        failed = true
+                        return 0
+                    }
+                    outBase.storeBytes(
+                        of: UInt8(0xC0 | (scalarValue >> 6)),
+                        toByteOffset: out,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | (scalarValue & 0x3F)),
+                        toByteOffset: out + 1,
+                        as: UInt8.self,
+                    )
+                    out += 2
+                } else if scalarValue < 0x10000 {
+                    guard out + 3 <= capacity else {
+                        failed = true
+                        return 0
+                    }
+                    outBase.storeBytes(
+                        of: UInt8(0xE0 | (scalarValue >> 12)),
+                        toByteOffset: out,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | ((scalarValue >> 6) & 0x3F)),
+                        toByteOffset: out + 1,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | (scalarValue & 0x3F)),
+                        toByteOffset: out + 2,
+                        as: UInt8.self,
+                    )
+                    out += 3
+                } else {
+                    guard out + 4 <= capacity else {
+                        failed = true
+                        return 0
+                    }
+                    outBase.storeBytes(
+                        of: UInt8(0xF0 | (scalarValue >> 18)),
+                        toByteOffset: out,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | ((scalarValue >> 12) & 0x3F)),
+                        toByteOffset: out + 1,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | ((scalarValue >> 6) & 0x3F)),
+                        toByteOffset: out + 2,
+                        as: UInt8.self,
+                    )
+                    outBase.storeBytes(
+                        of: UInt8(0x80 | (scalarValue & 0x3F)),
+                        toByteOffset: out + 3,
+                        as: UInt8.self,
+                    )
+                    out += 4
                 }
-                index = cursor.value
             }
             return out
         }

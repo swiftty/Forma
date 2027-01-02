@@ -147,6 +147,7 @@ public struct JSONEncoder: ~Copyable, ~Escapable {
         self.options = options
     }
 
+    @inlinable
     public consuming func encode<T: ~Copyable>(
         _ value: borrowing T
     ) throws(EncodingError) -> Data
@@ -163,6 +164,7 @@ public struct JSONEncoder: ~Copyable, ~Escapable {
         }
     }
 
+    @inlinable
     public consuming func encode<T: ~Copyable>(
         _ value: borrowing T,
         with context: inout T.EncodingContext,

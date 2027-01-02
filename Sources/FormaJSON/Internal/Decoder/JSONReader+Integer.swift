@@ -78,20 +78,38 @@ extension JSONReader {
             }
         }
 
-        var value = negative ? -Int(firstDigit - ._0) : Int(firstDigit - ._0)
-        var pos = cursor.incremented(by: offset + 1)
-        while let byte = source[pos] {
-            guard ._0 <= byte && byte <= ._9 else { break }
-            let digit = Int(byte - ._0)
-            let (shifted, overflow1) = value.multipliedReportingOverflow(by: 10)
-            if overflow1 { return nil }
-            let (sum, overflow2) =
-                negative
-                ? shifted.subtractingReportingOverflow(digit)
-                : shifted.addingReportingOverflow(digit)
-            if overflow2 { return nil }
-            value = sum
+        let fastDigitLimit = Int.bitWidth >= 64 ? 18 : 9
+        var magnitude: UInt64 = 0
+        var fastDigits = 0
+        var pos = cursor.incremented(by: offset)
+        while fastDigits < fastDigitLimit,
+            let byte = source[pos], ._0 <= byte, byte <= ._9
+        {
+            magnitude = magnitude &* 10 &+ UInt64(byte - ._0)
+            fastDigits += 1
             pos.increment()
+        }
+
+        var value: Int
+        if let nextByte = source[pos], ._0 <= nextByte, nextByte <= ._9 {
+            // More digits than always fit: continue with overflow checking.
+            value = negative ? -Int(magnitude) : Int(magnitude)
+            while let byte = source[pos] {
+                guard ._0 <= byte && byte <= ._9 else { break }
+                let digit = Int(byte - ._0)
+                let (shifted, overflow1) = value.multipliedReportingOverflow(by: 10)
+                if overflow1 { return nil }
+                let (sum, overflow2) =
+                    negative
+                    ? shifted.subtractingReportingOverflow(digit)
+                    : shifted.addingReportingOverflow(digit)
+                if overflow2 { return nil }
+                value = sum
+                pos.increment()
+            }
+        } else {
+            let parsed = Int(magnitude)
+            value = negative ? -parsed : parsed
         }
 
         guard source.isTokenBoundary(at: pos) else { return nil }
