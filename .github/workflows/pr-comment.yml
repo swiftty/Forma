@@ -1,0 +1,128 @@
+name: PR Comment Panel
+
+# Operation panel for pull requests, posted as a bot comment:
+#
+#     <!-- forma-actions-panel -->
+#     ## Actions
+#
+#     - [ ] Run benchmark on macOS
+#
+#     ## Status
+#
+#     - Benchmark: Idle
+#
+# A maintainer ticks a checkbox by editing the comment. This workflow
+# detects the edit (issue_comment / edited), verifies the edit is on a
+# pull request, on the bot's panel comment, and by a user whose
+# repository permission is admin or maintain (collaborators API), then
+# dispatches the matching workflow (workflow_dispatch) and resets the
+# box to unchecked with status Running. The dispatched workflow reports
+# Success / Failure back into the panel.
+#
+# The panel is posted by pull_request_target, which runs from the
+# default branch with a write token (a plain pull_request token from a
+# fork is read-only) and never checks out PR code. Only the default
+# branch version of this workflow runs for issue_comment events.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+  issue_comment:
+    types: [edited]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  post-panel:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Fetch existing comments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --paginate "repos/${{ github.repository }}/issues/$PR_NUMBER/comments" \
+            > "$RUNNER_TEMP/comments.json"
+      - name: Decide whether to post the panel
+        id: panel
+        run: |
+          python3 .github/scripts/pr-comment.py post-panel \
+            --comments-file "$RUNNER_TEMP/comments.json" \
+            --panel-output "$RUNNER_TEMP/panel.md"
+      - name: Post panel comment
+        if: steps.panel.outputs.should_post == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          gh api --method POST "repos/${{ github.repository }}/issues/$PR_NUMBER/comments" \
+            --field body="$(cat "$RUNNER_TEMP/panel.md")"
+
+  handle-edit:
+    if: github.event_name == 'issue_comment'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Look up editor permission
+        id: permission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDITOR: ${{ github.event.sender.login }}
+        run: |
+          permission="$(gh api "repos/${{ github.repository }}/collaborators/$EDITOR/permission" --jq .permission 2>/dev/null || echo none)"
+          echo "permission=$permission" >> "$GITHUB_OUTPUT"
+      - name: Decide whether to dispatch
+        id: decide
+        env:
+          PERMISSION: ${{ steps.permission.outputs.permission }}
+        run: python3 .github/scripts/pr-comment.py handle-edit
+      - name: Dispatch action workflows
+        if: steps.decide.outputs.should_dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          IFS=',' read -ra actions <<< "${{ steps.decide.outputs.actions }}"
+          IFS=',' read -ra workflows <<< "${{ steps.decide.outputs.workflows }}"
+          for i in "${!actions[@]}"; do
+            gh workflow run "${workflows[i]}" \
+              --ref "$DEFAULT_BRANCH" \
+              -f pr_number="${{ steps.decide.outputs.pr_number }}" \
+              -f action="${actions[i]}" \
+              -f panel_comment_id="${{ steps.decide.outputs.comment_id }}"
+          done
+      - name: Reset panel checkboxes
+        if: steps.decide.outputs.should_dispatch == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ steps.decide.outputs.comment_id }}
+        run: |
+          # Only runs after a successful dispatch: if the dispatch step
+          # above failed, this step is skipped and the box stays checked.
+          if ! gh api "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" --jq .body \
+            > "$RUNNER_TEMP/comment-body.txt"; then
+            echo "::warning::Could not read panel comment $COMMENT_ID; leaving it checked."
+            exit 0
+          fi
+          python3 .github/scripts/pr-comment.py reset \
+            --input "$RUNNER_TEMP/comment-body.txt" \
+            --actions "${{ steps.decide.outputs.actions }}" \
+            > "$RUNNER_TEMP/comment-body-updated.txt"
+          gh api --method PATCH "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" \
+            --field body="$(cat "$RUNNER_TEMP/comment-body-updated.txt")" \
+            || echo "::warning::Could not reset panel comment $COMMENT_ID; leaving it checked."

@@ -1,5 +1,5 @@
 name: Setup Build Environment
-description: Setup Swift
+description: Setup Swift (Xcode on macOS, Swiftly on Linux)
 runs:
   using: "composite"
   steps:
@@ -12,10 +12,17 @@ runs:
         restore-keys: |
           ${{ runner.os }}-build-
     - name: Select Xcode
+      if: runner.os == 'macOS'
       shell: bash
       run: |
         # renovate-xcodereleases: runs-on=xcode-27
         sudo xcode-select --switch "/Applications/Xcode_27.3.app"
+    - name: Install Swift with Swiftly
+      if: runner.os == 'Linux'
+      uses: vapor/swiftly-action@v0.2.1
+      with:
+        # Keep in sync with the swift-tools-version in Package.swift.
+        toolchain: "6.4.4"
     - name: Show Swift version
       shell: bash
       run: |

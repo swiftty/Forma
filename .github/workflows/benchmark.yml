@@ -1,233 +1,159 @@
 name: performance
 
-on:
-  pull_request:
-    branches: [main]
+# xcode-27 benchmarks, started only on demand. The trigger is the bot's
+# "Actions" panel comment on a pull request: a maintainer ticks
+# "- [ ] Run benchmark on macOS" and pr-comment.yml dispatches this workflow
+# (workflow_dispatch) with the PR number. The ubuntu-latest benchmarks
+# in benchmark-ubuntu.yml run on every push to main and every pull
+# request instead. The benchmark work itself is shared with
+# benchmark-ubuntu.yml via the .github/actions/benchmark composite
+# action.
+#
+# This workflow itself never runs PR code with a privileged token: it
+# only resolves the PR head (sha / fork repo) and checks it out with
+# contents: read before invoking the shared benchmark action. The panel
+# comment's status is updated to Success / Failure by
+# update-panel-status below.
 
-permissions:
-  contents: read
-  pull-requests: write
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to benchmark
+        required: true
+        type: number
+      action:
+        description: Action to run
+        required: true
+        type: choice
+        default: benchmark
+        options:
+          - benchmark
+      panel_comment_id:
+        description: ID of the Actions panel comment to update with the result
+        required: false
+        type: string
+        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
+  resolve-head:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      head_repo: ${{ steps.resolve.outputs.head_repo }}
+    steps:
+      - name: Resolve PR head
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" != "benchmark" ]; then
+            echo "::error::Unsupported action: $ACTION"
+            exit 1
+          fi
+          state="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq .state)"
+          if [ "$state" != "open" ]; then
+            echo "::error::Pull request $PR_NUMBER is not open (state: $state)"
+            exit 1
+          fi
+          head="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '{sha: .head.sha, repo: .head.repo.full_name}')"
+          echo "head_sha=$(printf '%s' "$head" | jq -r .sha)" >> "$GITHUB_OUTPUT"
+          echo "head_repo=$(printf '%s' "$head" | jq -r .repo)" >> "$GITHUB_OUTPUT"
+
   benchmark-decode:
+    needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ needs.resolve-head.outputs.head_sha }}
+          repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/setup
-      - uses: $/.github/actions/fixtures
-      - name: Update PR baseline
-        run: |
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request --target FormaDecoderBenchmark --no-progress --quiet
-      - name: Update main baseline
-        run: |
-          git checkout main
-
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update main --target FormaDecoderBenchmark --no-progress --quiet
-      - name: Compare benchmarks
-        run: |
-          git checkout -
-
-          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
-            --format markdown \
-            --no-progress \
-            --quiet > benchmark-compare.md
-
-          echo "## Decoder Performance comparison" >> "$GITHUB_STEP_SUMMARY"
-          cat benchmark-compare.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Check regression
-        shell: bash
-        run: |
-          set +e
-
-          swift package --package-path Benchmarks benchmark baseline check main pull_request \
-            --format markdown > benchmark-check.md
-
-          cat benchmark-check.md >> "$GITHUB_STEP_SUMMARY"
-
-          exit 0
-      - name: Export percentile data
-        run: |
-          data_dir="${{ runner.temp }}/benchmark-percentiles-decode"
-          mkdir -p "$data_dir"
-
-          # The benchmark command plugin runs sandboxed on macOS, so writing
-          # outside the package directory needs an explicit allow.
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory "$data_dir" \
-            benchmark baseline read \
-            main pull_request \
-            --target FormaDecoderBenchmark \
-            --format histogramPercentiles \
-            --path "$data_dir" \
-            --quiet
-      - name: Plot benchmark results
-        id: plots
-        run: |
-          files="$(python3 Benchmarks/plot-benchmarks.py \
-            "${{ runner.temp }}/benchmark-percentiles-decode" \
-            "${{ runner.temp }}/benchmark-plots-decode")"
-
-          paths=()
-          while IFS= read -r path; do
-            if [ -n "$path" ]; then
-              paths+=("$path")
-            fi
-          done <<< "$files"
-
-          # One 1-column table per file, titled by file name.
-          table=""
-          for path in "${paths[@]}"; do
-            table+="| ${path##*/} |"$'\n'
-            table+="| --- |"$'\n'
-            table+="| ![]($path) |"$'\n\n'
-          done
-
-          echo "$files"
-          echo "$table"
-
-          {
-            echo "attach<<EOF"
-            echo "$files"
-            echo "EOF"
-            echo "table<<EOF"
-            echo "$table"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Comment on PR
-        uses: swiftty/gha-comment-pull-request@v0.0.1
+      - uses: $/.github/actions/benchmark
         with:
-          comment-key: performance-report
-          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          attach: ${{ steps.plots.outputs.attach }}
-          message: |
-            ## Decoder Performance comparison
-
-            ${{ steps.plots.outputs.table }}
-
-            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          target: FormaDecoderBenchmark
+          slug: decode
+          heading: "Decoder Performance comparison"
+          comment_key: performance-report-decode
+          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          main_baseline_optional: "false"
+          comment: "true"
 
   benchmark-encode:
+    needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ needs.resolve-head.outputs.head_sha }}
+          repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
-      - uses: $/.github/actions/setup
-      - uses: $/.github/actions/fixtures
-      - name: Update PR baseline
-        run: |
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
-      - name: Update main baseline
-        run: |
-          git checkout main
-
-          # The target only exists on main once the PR that adds it is merged.
-          if [ -d Benchmarks/FormaEncoderBenchmark ]; then
-            swift package --package-path Benchmarks \
-              --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-              benchmark baseline update main --target FormaEncoderBenchmark --no-progress --quiet
-          else
-            echo "FormaEncoderBenchmark does not exist on main yet; skipping."
-          fi
-      - name: Compare benchmarks
-        run: |
-          git checkout -
-
-          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
-            --format markdown \
-            --no-progress \
-            --quiet > benchmark-compare-encode.md \
-            || echo "No encoder baseline on main yet; it will be compared after this PR is merged." > benchmark-compare-encode.md
-
-          echo "## Encoder performance comparison" >> "$GITHUB_STEP_SUMMARY"
-          cat benchmark-compare-encode.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Check regression
-        shell: bash
-        run: |
-          set +e
-
-          swift package --package-path Benchmarks benchmark baseline check main pull_request \
-            --format markdown > benchmark-check-encode.md
-
-          cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
-
-          exit 0
-      - name: Export percentile data
-        run: |
-          data_dir="${{ runner.temp }}/benchmark-percentiles-encode"
-          mkdir -p "$data_dir"
-
-          baselines=(pull_request)
-          if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
-            baselines=(main pull_request)
-          fi
-
-          # The benchmark command plugin runs sandboxed on macOS, so writing
-          # outside the package directory needs an explicit allow.
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory "$data_dir" \
-            benchmark baseline read \
-            "${baselines[@]}" \
-            --target FormaEncoderBenchmark \
-            --format histogramPercentiles \
-            --path "$data_dir" \
-            --quiet
-      - name: Plot benchmark results
-        id: plots
-        run: |
-          files="$(python3 Benchmarks/plot-benchmarks.py \
-            "${{ runner.temp }}/benchmark-percentiles-encode" \
-            "${{ runner.temp }}/benchmark-plots-encode")"
-
-          paths=()
-          while IFS= read -r path; do
-            if [ -n "$path" ]; then
-              paths+=("$path")
-            fi
-          done <<< "$files"
-
-          # One 1-column table per file, titled by file name.
-          table=""
-          for path in "${paths[@]}"; do
-            table+="| ${path##*/} |"$'\n'
-            table+="| --- |"$'\n'
-            table+="| ![]($path) |"$'\n\n'
-          done
-
-          echo "$files"
-          echo "$table"
-
-          {
-            echo "attach<<EOF"
-            echo "$files"
-            echo "EOF"
-            echo "table<<EOF"
-            echo "$table"
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-      - name: Comment on PR
-        uses: swiftty/gha-comment-pull-request@v0.0.1
+      - uses: $/.github/actions/benchmark
         with:
-          comment-key: performance-report-encode
-          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
-          attach: ${{ steps.plots.outputs.attach }}
-          message: |
-            ## Encoder performance comparison
+          target: FormaEncoderBenchmark
+          slug: encode
+          heading: "Encoder performance comparison"
+          comment_key: performance-report-encode
+          github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          main_baseline_optional: "false"
+          comment: "true"
 
-            ${{ steps.plots.outputs.table }}
-
-            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+  update-panel-status:
+    # Report the outcome on the Actions panel comment that triggered this
+    # run. Only runs when the panel comment ID was passed in; manual
+    # dispatches without one skip this job. Always runs, so failures are
+    # reported too, and never fails the workflow itself.
+    needs: [benchmark-decode, benchmark-encode]
+    if: >-
+      always()
+      && inputs.panel_comment_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Update panel status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ inputs.panel_comment_id }}
+          DECODE_RESULT: ${{ needs.benchmark-decode.result }}
+          ENCODE_RESULT: ${{ needs.benchmark-encode.result }}
+        run: |
+          if [ "$DECODE_RESULT" = "success" ] && [ "$ENCODE_RESULT" = "success" ]; then
+            status="Success"
+          else
+            status="Failure"
+          fi
+          if ! gh api "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" --jq .body \
+            > "$RUNNER_TEMP/comment-body.txt"; then
+            echo "::warning::Could not read panel comment $COMMENT_ID; skipping status update."
+            exit 0
+          fi
+          python3 .github/scripts/pr-comment.py set-status \
+            --input "$RUNNER_TEMP/comment-body.txt" \
+            --action benchmark \
+            --status "$status" \
+            > "$RUNNER_TEMP/comment-body-updated.txt"
+          gh api --method PATCH "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" \
+            --field body="$(cat "$RUNNER_TEMP/comment-body-updated.txt")" \
+            || echo "::warning::Could not update panel comment $COMMENT_ID status."

@@ -1,16 +1,5 @@
 import Foundation
 
-#if canImport(Darwin)
-    import Darwin
-
-    @usableFromInline
-    func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
-        Darwin::memcmp(lhs, rhs, count) == 0
-    }
-#else
-    #error("memcmp not supported")
-#endif
-
 extension Source {
     @inlinable
     @inline(always)
