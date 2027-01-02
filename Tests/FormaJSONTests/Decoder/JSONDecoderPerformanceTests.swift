@@ -128,12 +128,26 @@ final class JSONDecoderPerformanceTests: XCTestCase {
         var decodedCount = 0
 
         // Keyed decoding is comparatively expensive in debug builds, so use fewer iterations.
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-
-        measure(options: options) {
+        // XCTMeasureOptions / measure(options:) do not exist on Linux, so
+        // loop the decode manually inside a plain measure there.
+        let decode: () -> Void = {
             decodedCount = (try! FormaJSON.JSONDecoder().decode([BenchmarkRecord].self, from: data)).count
         }
+
+        #if canImport(Darwin)
+            let options = XCTMeasureOptions()
+            options.iterationCount = 5
+
+            measure(options: options) {
+                decode()
+            }
+        #else
+            measure {
+                for _ in 0..<5 {
+                    decode()
+                }
+            }
+        #endif
 
         XCTAssertEqual(decodedCount, Self.recordCount)
     }
@@ -179,12 +193,24 @@ final class JSONDecoderPerformanceTests: XCTestCase {
 
         // Keep the iteration count in sync with `testDecodeNestedRecords` so the
         // measurements stay comparable.
-        let options = XCTMeasureOptions()
-        options.iterationCount = 5
-
-        measure(options: options) {
+        let decode: () -> Void = {
             decodedCount = (try! Foundation.JSONDecoder().decode([BenchmarkRecord].self, from: data)).count
         }
+
+        #if canImport(Darwin)
+            let options = XCTMeasureOptions()
+            options.iterationCount = 5
+
+            measure(options: options) {
+                decode()
+            }
+        #else
+            measure {
+                for _ in 0..<5 {
+                    decode()
+                }
+            }
+        #endif
 
         XCTAssertEqual(decodedCount, Self.recordCount)
     }
