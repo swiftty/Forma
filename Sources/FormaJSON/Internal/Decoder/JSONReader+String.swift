@@ -564,12 +564,13 @@ extension JSONReader {
             }
 
             // Skip the ordinary bytes up to the next quote or escape.
-            index = source.scanStringContent(
-                from: Cursor(value: index),
-                quote: quoteByte,
-                stoppingAtLineBreaks: true,
-                stoppingAtNonASCII: !source.isKnownUTF8,
-            ).value
+            index =
+                source.scanStringContent(
+                    from: Cursor(value: index),
+                    quote: quoteByte,
+                    stoppingAtLineBreaks: true,
+                    stoppingAtNonASCII: !source.isKnownUTF8,
+                ).value
             guard index < count else {
                 cursor = start
                 return nil
@@ -751,7 +752,7 @@ extension JSONReader {
                         (UInt32(h0) << 12) | (UInt32(h1) << 8) | (UInt32(h2) << 4) | UInt32(h3)
                     index += 5
 
-                    if 0xD800 ... 0xDBFF ~= codeUnit {
+                    if 0xD800...0xDBFF ~= codeUnit {
                         if index + 6 <= contentEnd,
                             base[index] == ._backSlash,
                             base[index + 1] == ._u,
@@ -762,7 +763,7 @@ extension JSONReader {
                         {
                             let lowUnit =
                                 (UInt32(l0) << 12) | (UInt32(l1) << 8) | (UInt32(l2) << 4) | UInt32(l3)
-                            if 0xDC00 ... 0xDFFF ~= lowUnit {
+                            if 0xDC00...0xDFFF ~= lowUnit {
                                 scalarValue =
                                     0x10000 + ((codeUnit - 0xD800) << 10) + (lowUnit - 0xDC00)
                                 index += 6
@@ -772,7 +773,7 @@ extension JSONReader {
                         } else {
                             scalarValue = 0xFFFD
                         }
-                    } else if 0xDC00 ... 0xDFFF ~= codeUnit {
+                    } else if 0xDC00...0xDFFF ~= codeUnit {
                         scalarValue = 0xFFFD
                     } else {
                         scalarValue = codeUnit
