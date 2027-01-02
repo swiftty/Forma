@@ -141,6 +141,38 @@ extension User: Decodable {
 }
 ```
 
+## Running benchmarks
+
+Unit tests and benchmarks run on `ubuntu-latest` on every push to
+`main` and every pull request.
+
+Benchmarks on the `xcode-27` runner run only on demand, because the
+runner is expensive. When a pull request is opened, a bot posts an
+"Actions" panel comment:
+
+```markdown
+## Actions
+
+- [ ] Run benchmark on macOS
+
+## Status
+
+- Benchmark: Idle
+```
+
+To run the benchmarks, a maintainer ticks `- [ ] Run benchmark on macOS` by
+editing the panel comment. The `pr-comment.yml` controller checks that
+the edit is on a pull request, on the bot's panel comment, and by a
+user whose repository permission is `admin` or `maintain` (verified
+with the collaborators API), then dispatches `benchmark.yml` via
+`workflow_dispatch` and resets the box, showing `Benchmark: Running`.
+The workflow benchmarks the pull request head against `main`, comments
+the results on the pull request, and reports `Success` or `Failure`
+back into the panel. A fork contributor's edit never triggers the
+`xcode-27` runner. (This only works once the workflows are merged to
+`main`, since `issue_comment` workflows always run from the default
+branch.)
+
 ## Documentation
 
 The documentation is written with DocC. Each module has its own catalog

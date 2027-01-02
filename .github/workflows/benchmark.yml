@@ -1,24 +1,83 @@
 name: performance
 
-on:
-  pull_request:
-    branches: [main]
+# xcode-27 benchmarks, started only on demand. The trigger is the bot's
+# "Actions" panel comment on a pull request: a maintainer ticks
+# "- [ ] Run benchmark on macOS" and pr-comment.yml dispatches this workflow
+# (workflow_dispatch) with the PR number. The ubuntu-latest benchmarks
+# in benchmark-ubuntu.yml run on every push to main and every pull
+# request instead.
+#
+# This workflow itself never runs PR code with a privileged token: it
+# only resolves the PR head (sha / fork repo) and checks it out with
+# contents: read, then runs the benchmarks. The panel comment's status
+# is updated to Success / Failure by update-panel-status below.
 
-permissions:
-  contents: read
-  pull-requests: write
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to benchmark
+        required: true
+        type: number
+      action:
+        description: Action to run
+        required: true
+        type: choice
+        default: benchmark
+        options:
+          - benchmark
+      panel_comment_id:
+        description: ID of the Actions panel comment to update with the result
+        required: false
+        type: string
+        default: ""
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
+  resolve-head:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head_sha: ${{ steps.resolve.outputs.head_sha }}
+      head_repo: ${{ steps.resolve.outputs.head_repo }}
+    steps:
+      - name: Resolve PR head
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          ACTION: ${{ inputs.action }}
+        run: |
+          if [ "$ACTION" != "benchmark" ]; then
+            echo "::error::Unsupported action: $ACTION"
+            exit 1
+          fi
+          state="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq .state)"
+          if [ "$state" != "open" ]; then
+            echo "::error::Pull request $PR_NUMBER is not open (state: $state)"
+            exit 1
+          fi
+          head="$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '{sha: .head.sha, repo: .head.repo.full_name}')"
+          echo "head_sha=$(printf '%s' "$head" | jq -r .sha)" >> "$GITHUB_OUTPUT"
+          echo "head_repo=$(printf '%s' "$head" | jq -r .repo)" >> "$GITHUB_OUTPUT"
+
   benchmark-decode:
+    needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 40
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ needs.resolve-head.outputs.head_sha }}
+          repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
       - uses: $/.github/actions/setup
       - uses: $/.github/actions/fixtures
@@ -29,7 +88,11 @@ jobs:
             benchmark baseline update pull_request --target FormaDecoderBenchmark --no-progress --quiet
       - name: Update main baseline
         run: |
-          git checkout main
+          # Checkout is the PR head (possibly a fork), so fetch main from
+          # the base repository instead of relying on a local main branch.
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --no-tags upstream main
+          git checkout FETCH_HEAD
 
           swift package --package-path Benchmarks \
             --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
@@ -118,11 +181,17 @@ jobs:
             [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
   benchmark-encode:
+    needs: resolve-head
     runs-on: xcode-27
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          ref: ${{ needs.resolve-head.outputs.head_sha }}
+          repository: ${{ needs.resolve-head.outputs.head_repo }}
           fetch-depth: 0
       - uses: $/.github/actions/setup
       - uses: $/.github/actions/fixtures
@@ -133,7 +202,11 @@ jobs:
             benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
       - name: Update main baseline
         run: |
-          git checkout main
+          # Checkout is the PR head (possibly a fork), so fetch main from
+          # the base repository instead of relying on a local main branch.
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --no-tags upstream main
+          git checkout FETCH_HEAD
 
           # The target only exists on main once the PR that adds it is merged.
           if [ -d Benchmarks/FormaEncoderBenchmark ]; then
@@ -231,3 +304,46 @@ jobs:
             ${{ steps.plots.outputs.table }}
 
             [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+  update-panel-status:
+    # Report the outcome on the Actions panel comment that triggered this
+    # run. Only runs when the panel comment ID was passed in; manual
+    # dispatches without one skip this job. Always runs, so failures are
+    # reported too, and never fails the workflow itself.
+    needs: [benchmark-decode, benchmark-encode]
+    if: >-
+      always()
+      && inputs.panel_comment_id != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+      - name: Update panel status
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ inputs.panel_comment_id }}
+          DECODE_RESULT: ${{ needs.benchmark-decode.result }}
+          ENCODE_RESULT: ${{ needs.benchmark-encode.result }}
+        run: |
+          if [ "$DECODE_RESULT" = "success" ] && [ "$ENCODE_RESULT" = "success" ]; then
+            status="Success"
+          else
+            status="Failure"
+          fi
+          if ! gh api "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" --jq .body \
+            > "$RUNNER_TEMP/comment-body.txt"; then
+            echo "::warning::Could not read panel comment $COMMENT_ID; skipping status update."
+            exit 0
+          fi
+          python3 .github/scripts/pr-comment.py set-status \
+            --input "$RUNNER_TEMP/comment-body.txt" \
+            --action benchmark \
+            --status "$status" \
+            > "$RUNNER_TEMP/comment-body-updated.txt"
+          gh api --method PATCH "repos/${{ github.repository }}/issues/comments/$COMMENT_ID" \
+            --field body="$(cat "$RUNNER_TEMP/comment-body-updated.txt")" \
+            || echo "::warning::Could not update panel comment $COMMENT_ID status."

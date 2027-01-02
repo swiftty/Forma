@@ -1,0 +1,242 @@
+name: performance (ubuntu)
+
+# Benchmarks on ubuntu-latest run every time: on every push to main and
+# on every pull request. They compare the PR (or push) head against main
+# and, for pull requests, comment the results on the PR. The xcode-27
+# benchmarks live in benchmark.yml and only start from a checked
+# "Run benchmark on macOS" checkbox in a PR comment.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark-decode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+      - uses: $/.github/actions/fixtures
+      - name: Update PR baseline
+        run: |
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+            benchmark baseline update pull_request --target FormaDecoderBenchmark --no-progress --quiet
+      - name: Update main baseline
+        run: |
+          git checkout main
+
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+            benchmark baseline update main --target FormaDecoderBenchmark --no-progress --quiet
+      - name: Compare benchmarks
+        run: |
+          git checkout -
+
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
+            --format markdown \
+            --no-progress \
+            --quiet > benchmark-compare.md
+
+          echo "## Decoder Performance comparison" >> "$GITHUB_STEP_SUMMARY"
+          cat benchmark-compare.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check regression
+        shell: bash
+        run: |
+          set +e
+
+          swift package --package-path Benchmarks benchmark baseline check main pull_request \
+            --format markdown > benchmark-check.md
+
+          cat benchmark-check.md >> "$GITHUB_STEP_SUMMARY"
+
+          exit 0
+      - name: Export percentile data
+        run: |
+          data_dir="${{ runner.temp }}/benchmark-percentiles-decode"
+          mkdir -p "$data_dir"
+
+          # Writing outside the package directory needs an explicit allow
+          # (enforced on macOS; accepted on Linux).
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
+            main pull_request \
+            --target FormaDecoderBenchmark \
+            --format histogramPercentiles \
+            --path "$data_dir" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-decode" \
+            "${{ runner.temp }}/benchmark-plots-decode")"
+
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # One 1-column table per file, titled by file name.
+          table=""
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
+          done
+
+          echo "$files"
+          echo "$table"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: swiftty/gha-comment-pull-request@v0.0.1
+        with:
+          comment-key: performance-report-ubuntu
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          attach: ${{ steps.plots.outputs.attach }}
+          message: |
+            ## Decoder Performance comparison (ubuntu-latest)
+
+            ${{ steps.plots.outputs.table }}
+
+            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+
+  benchmark-encode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: $/.github/actions/setup
+      - uses: $/.github/actions/fixtures
+      - name: Update PR baseline
+        run: |
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+            benchmark baseline update pull_request --target FormaEncoderBenchmark --no-progress --quiet
+      - name: Update main baseline
+        run: |
+          git checkout main
+
+          # The target only exists on main once the PR that adds it is merged.
+          if [ -d Benchmarks/FormaEncoderBenchmark ]; then
+            swift package --package-path Benchmarks \
+              --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+              benchmark baseline update main --target FormaEncoderBenchmark --no-progress --quiet
+          else
+            echo "FormaEncoderBenchmark does not exist on main yet; skipping."
+          fi
+      - name: Compare benchmarks
+        run: |
+          git checkout -
+
+          swift package --package-path Benchmarks benchmark baseline compare main pull_request \
+            --format markdown \
+            --no-progress \
+            --quiet > benchmark-compare-encode.md \
+            || echo "No encoder baseline on main yet; it will be compared after this PR is merged." > benchmark-compare-encode.md
+
+          echo "## Encoder performance comparison" >> "$GITHUB_STEP_SUMMARY"
+          cat benchmark-compare-encode.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Check regression
+        shell: bash
+        run: |
+          set +e
+
+          swift package --package-path Benchmarks benchmark baseline check main pull_request \
+            --format markdown > benchmark-check-encode.md
+
+          cat benchmark-check-encode.md >> "$GITHUB_STEP_SUMMARY"
+
+          exit 0
+      - name: Export percentile data
+        run: |
+          data_dir="${{ runner.temp }}/benchmark-percentiles-encode"
+          mkdir -p "$data_dir"
+
+          baselines=(pull_request)
+          if [ -d Benchmarks/.benchmarkBaselines/FormaEncoderBenchmark/main ]; then
+            baselines=(main pull_request)
+          fi
+
+          # Writing outside the package directory needs an explicit allow
+          # (enforced on macOS; accepted on Linux).
+          swift package --package-path Benchmarks \
+            --allow-writing-to-directory "$data_dir" \
+            benchmark baseline read \
+            "${baselines[@]}" \
+            --target FormaEncoderBenchmark \
+            --format histogramPercentiles \
+            --path "$data_dir" \
+            --quiet
+      - name: Plot benchmark results
+        id: plots
+        run: |
+          files="$(python3 Benchmarks/plot-benchmarks.py \
+            "${{ runner.temp }}/benchmark-percentiles-encode" \
+            "${{ runner.temp }}/benchmark-plots-encode")"
+
+          paths=()
+          while IFS= read -r path; do
+            if [ -n "$path" ]; then
+              paths+=("$path")
+            fi
+          done <<< "$files"
+
+          # One 1-column table per file, titled by file name.
+          table=""
+          for path in "${paths[@]}"; do
+            table+="| ${path##*/} |"$'\n'
+            table+="| --- |"$'\n'
+            table+="| ![]($path) |"$'\n\n'
+          done
+
+          echo "$files"
+          echo "$table"
+
+          {
+            echo "attach<<EOF"
+            echo "$files"
+            echo "EOF"
+            echo "table<<EOF"
+            echo "$table"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Comment on PR
+        if: github.event_name == 'pull_request'
+        uses: swiftty/gha-comment-pull-request@v0.0.1
+        with:
+          comment-key: performance-report-encode-ubuntu
+          github-token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
+          attach: ${{ steps.plots.outputs.attach }}
+          message: |
+            ## Encoder performance comparison (ubuntu-latest)
+
+            ${{ steps.plots.outputs.table }}
+
+            [Benchmark workflow](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})

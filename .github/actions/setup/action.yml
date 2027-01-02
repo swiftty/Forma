@@ -1,5 +1,5 @@
 name: Setup Build Environment
-description: Setup Swift
+description: Setup Swift (Xcode on macOS, Swiftly on Linux)
 runs:
   using: "composite"
   steps:
@@ -12,10 +12,40 @@ runs:
         restore-keys: |
           ${{ runner.os }}-build-
     - name: Select Xcode
+      if: runner.os == 'macOS'
       shell: bash
       run: |
         # renovate-xcodereleases: runs-on=xcode-27
         sudo xcode-select --switch "/Applications/Xcode_27.3.app"
+    - name: Install Swift with Swiftly
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        # Keep in sync with the swift-tools-version in Package.swift.
+        SWIFT_VERSION: "6.4.4"
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y libcurl4-openssl-dev
+
+        cd "$RUNNER_TEMP"
+        curl -fL -O "https://download.swift.org/swiftly/linux/swiftly-$(uname -m).tar.gz"
+        tar zxf "swiftly-$(uname -m).tar.gz"
+
+        export SWIFTLY_HOME_DIR="$HOME/.local/share/swiftly"
+        export SWIFTLY_BIN_DIR="$HOME/.local/share/swiftly/bin"
+        ./swiftly init --skip-install --quiet-shell-followup --assume-yes --no-modify-profile
+        ./swiftly install --use "$SWIFT_VERSION" --assume-yes
+
+        # Make the toolchain (and the Swiftly shims) visible to later steps.
+        toolchain_bin="$(./swiftly use --print-location || true)"
+        if [ -n "$toolchain_bin" ]; then
+          echo "$toolchain_bin" >> "$GITHUB_PATH"
+          export PATH="$toolchain_bin:$PATH"
+        fi
+        echo "$SWIFTLY_BIN_DIR" >> "$GITHUB_PATH"
+        export PATH="$SWIFTLY_BIN_DIR:$PATH"
+
+        swift --version
     - name: Show Swift version
       shell: bash
       run: |

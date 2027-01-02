@@ -7,8 +7,30 @@ import Foundation
     func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
         Darwin::memcmp(lhs, rhs, count) == 0
     }
+#elseif canImport(Glibc)
+    import Glibc
+
+    @usableFromInline
+    func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
+        Glibc::memcmp(lhs, rhs, count) == 0
+    }
+#elseif canImport(Musl)
+    import Musl
+
+    @usableFromInline
+    func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
+        Musl::memcmp(lhs, rhs, count) == 0
+    }
 #else
-    #error("memcmp not supported")
+    @usableFromInline
+    func memcmp(_ lhs: UnsafeRawPointer, _ rhs: UnsafeRawPointer, count: Int) -> Bool {
+        for index in 0..<count {
+            if lhs.advanced(by: index).load(as: UInt8.self) != rhs.advanced(by: index).load(as: UInt8.self) {
+                return false
+            }
+        }
+        return true
+    }
 #endif
 
 extension Source {
