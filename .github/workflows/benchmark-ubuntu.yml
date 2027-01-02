@@ -1,8 +1,10 @@
 name: performance (ubuntu)
 
 # Benchmarks on ubuntu-latest run every time: on every push to main and
-# on every pull request. They compare the PR (or push) head against main
-# and, for pull requests, comment the results on the PR. The xcode-27
+# on every pull request. They measure the PR (or push) head and, for pull
+# requests, comment the results on the PR. The main baseline is skipped
+# for now (skip_main_baseline: "true") because main does not build on
+# Linux yet; the xcode-27
 # benchmarks live in benchmark.yml and only start from a checked
 # "Run benchmark on macOS" checkbox in a PR comment. The benchmark work
 # itself is shared with benchmark.yml via the .github/actions/benchmark
@@ -36,6 +38,7 @@ jobs:
           comment_key: performance-report-decode-ubuntu
           github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           main_baseline_optional: "true"
+          skip_main_baseline: "true"
           comment: ${{ github.event_name == 'pull_request' }}
 
   benchmark-encode:
@@ -56,4 +59,5 @@ jobs:
           comment_key: performance-report-encode-ubuntu
           github_token: ${{ secrets.PR_ATTACHMENT_TOKEN || github.token }}
           main_baseline_optional: "true"
+          skip_main_baseline: "true"
           comment: ${{ github.event_name == 'pull_request' }}

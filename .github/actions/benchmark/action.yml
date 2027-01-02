@@ -1,5 +1,5 @@
 name: Benchmark
-description: "Run one benchmark target against the main baseline, plot percentiles and comment the result on the PR. The caller must check out the code first (with fetch-depth: 0); this action runs setup and fixtures itself."
+description: "Measure one benchmark target, optionally against the main baseline, plot percentiles and comment the result on the PR. The caller must check out the code first (with fetch-depth: 0); this action runs setup and fixtures itself."
 inputs:
   target:
     description: Benchmark target, e.g. FormaDecoderBenchmark
@@ -18,6 +18,10 @@ inputs:
     required: true
   main_baseline_optional:
     description: Skip the main baseline (and compare against it) if the target does not exist on main yet
+    required: false
+    default: "false"
+  skip_main_baseline:
+    description: Skip measuring the main baseline entirely (measure only the checked-out head). Use while main does not build on this runner.
     required: false
     default: "false"
   comment:
@@ -43,22 +47,28 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
         OPTIONAL: ${{ inputs.main_baseline_optional }}
+        SKIP: ${{ inputs.skip_main_baseline }}
       run: |
-        # Fetch main from the base repository rather than relying on a
-        # local main branch, which may not exist when checking out a
-        # PR head from a fork.
-        git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
-        git fetch --no-tags upstream main
-        git checkout FETCH_HEAD
-
-        if [ "$OPTIONAL" = "true" ] && [ ! -d "Benchmarks/$TARGET" ]; then
+        if [ "$SKIP" = "true" ]; then
           echo "has_main_baseline=false" >> "$GITHUB_OUTPUT"
-          echo "$TARGET does not exist on main yet; skipping."
+          echo "Skipping main baseline measurement (skip_main_baseline=true)."
         else
-          swift package --package-path Benchmarks \
-            --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
-            benchmark baseline update main --target "$TARGET" --no-progress --quiet
-          echo "has_main_baseline=true" >> "$GITHUB_OUTPUT"
+          # Fetch main from the base repository rather than relying on a
+          # local main branch, which may not exist when checking out a
+          # PR head from a fork.
+          git remote get-url upstream >/dev/null 2>&1 || git remote add upstream "${{ github.server_url }}/${{ github.repository }}.git"
+          git fetch --no-tags upstream main
+          git checkout FETCH_HEAD
+
+          if [ "$OPTIONAL" = "true" ] && [ ! -d "Benchmarks/$TARGET" ]; then
+            echo "has_main_baseline=false" >> "$GITHUB_OUTPUT"
+            echo "$TARGET does not exist on main yet; skipping."
+          else
+            swift package --package-path Benchmarks \
+              --allow-writing-to-directory Benchmarks/.benchmarkBaselines/ \
+              benchmark baseline update main --target "$TARGET" --no-progress --quiet
+            echo "has_main_baseline=true" >> "$GITHUB_OUTPUT"
+          fi
         fi
     - name: Compare benchmarks
       shell: bash
@@ -67,10 +77,15 @@ runs:
         SLUG: ${{ inputs.slug }}
         HEADING: ${{ inputs.heading }}
         HAS_MAIN: ${{ steps.main-baseline.outputs.has_main_baseline }}
+        SKIP: ${{ inputs.skip_main_baseline }}
       run: |
-        git checkout -
+        if [ "$HAS_MAIN" = "true" ]; then
+          git checkout -
+        fi
 
-        if [ "$HAS_MAIN" != "true" ]; then
+        if [ "$SKIP" = "true" ]; then
+          echo "Main baseline measurement is skipped on this runner for now; results show the PR baseline only." > "benchmark-compare-${SLUG}.md"
+        elif [ "$HAS_MAIN" != "true" ]; then
           echo "No $TARGET baseline on main yet; it will be compared after this PR is merged." > "benchmark-compare-${SLUG}.md"
         else
           swift package --package-path Benchmarks benchmark baseline compare main pull_request \
@@ -82,6 +97,7 @@ runs:
         echo "## $HEADING" >> "$GITHUB_STEP_SUMMARY"
         cat "benchmark-compare-${SLUG}.md" >> "$GITHUB_STEP_SUMMARY"
     - name: Check regression
+      if: steps.main-baseline.outputs.has_main_baseline == 'true'
       shell: bash
       env:
         SLUG: ${{ inputs.slug }}
