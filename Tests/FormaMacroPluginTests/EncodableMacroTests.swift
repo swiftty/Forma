@@ -30,9 +30,9 @@ private func `single stored property`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -65,10 +65,10 @@ private func `multiple stored properties`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .id, value: .encode(self.id)))
-                        try container.encode(with: &context, (key: .name, value: .encode(self.name)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.id, forKey: .id, with: &context)
+                    try container.encode(self.name, forKey: .name, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -116,17 +116,17 @@ private func `many stored properties are encoded one at a time`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .p1, value: .encode(self.p1)))
-                        try container.encode(with: &context, (key: .p2, value: .encode(self.p2)))
-                        try container.encode(with: &context, (key: .p3, value: .encode(self.p3)))
-                        try container.encode(with: &context, (key: .p4, value: .encode(self.p4)))
-                        try container.encode(with: &context, (key: .p5, value: .encode(self.p5)))
-                        try container.encode(with: &context, (key: .p6, value: .encode(self.p6)))
-                        try container.encode(with: &context, (key: .p7, value: .encode(self.p7)))
-                        try container.encode(with: &context, (key: .p8, value: .encode(self.p8)))
-                        try container.encode(with: &context, (key: .p9, value: .encode(self.p9)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.p1, forKey: .p1, with: &context)
+                    try container.encode(self.p2, forKey: .p2, with: &context)
+                    try container.encode(self.p3, forKey: .p3, with: &context)
+                    try container.encode(self.p4, forKey: .p4, with: &context)
+                    try container.encode(self.p5, forKey: .p5, with: &context)
+                    try container.encode(self.p6, forKey: .p6, with: &context)
+                    try container.encode(self.p7, forKey: .p7, with: &context)
+                    try container.encode(self.p8, forKey: .p8, with: &context)
+                    try container.encode(self.p9, forKey: .p9, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -165,9 +165,9 @@ private func `snake cased coding keys`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .userName, value: .encode(self.userName)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.userName, forKey: .userName, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -194,13 +194,8 @@ private func `empty structure`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(
-                            with: &context,
-                            (
-                            ),
-                        )
-                    }
+                    let container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: CodingKey {
@@ -290,9 +285,9 @@ private func `computed and static properties are ignored`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -331,9 +326,9 @@ private func `existing CodingKeys is reused`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
             }
             """,
@@ -390,9 +385,9 @@ private func `public structure gets a public encoding function`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
 
                 @usableFromInline enum CodingKeys: String, CodingKey {
@@ -433,9 +428,9 @@ private func `properties without a type annotation are encoded`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: String, CodingKey {
@@ -468,9 +463,9 @@ private func `CodingKeys is not generated when Decodable is attached`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(with: &context, (key: .value, value: .encode(self.value)))
-                    }
+                    var container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.encode(self.value, forKey: .value, with: &context)
+                    try container.finish()
                 }
             }
             """,
@@ -507,13 +502,8 @@ private func `non-encodable element types are rejected`() {
                     to encoder: inout some Forma::Encoder & ~Copyable & ~Escapable,
                     with context: inout EncodingContext
                 ) throws(Forma::EncodingError) {
-                    try encoder.container(keyedBy: CodingKeys.self) { container throws(Forma::EncodingError) in
-                        try container.encode(
-                            with: &context,
-                            (
-                            ),
-                        )
-                    }
+                    let container = try encoder.container(keyedBy: CodingKeys.self)
+                    try container.finish()
                 }
 
                 private enum CodingKeys: CodingKey {

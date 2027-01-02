@@ -32,8 +32,6 @@ The `Forma` library product re-exports this module, so you normally import
 - ``AnyUnkeyedDecodingContainer``
 - ``AnyKeyedEncodingContainer``
 - ``AnyUnkeyedEncodingContainer``
-- ``ContainerValueDecoder``
-- ``ContainerValueEncoder``
 
 ### Errors and Coding Paths
 

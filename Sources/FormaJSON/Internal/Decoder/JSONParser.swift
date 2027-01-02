@@ -86,7 +86,7 @@ extension JSONParser {
         }
 
         @usableFromInline
-        var options: UnsafePointer<JSONDecoder.Options>
+        let options: UnsafePointer<JSONDecoder.Options>
 
         /// Scratch buffer for decoding a keyed container's key into bytes.
         ///
@@ -162,6 +162,9 @@ package extension JSONParser {
         }
 
         var result: [Element] = []
+        // Every non-empty array grows at least once; a small initial
+        // reservation avoids the first few reallocations for typical arrays.
+        result.reserveCapacity(8)
 
         repeat {
             session.push(.index(result.count))
@@ -585,7 +588,11 @@ package extension JSONParser {
     @inline(always)
     @_lifetime(self: copy self)
     mutating func decode(_: Int.Type) throws(DecodingError) -> Int {
-        try _decodeInteger(Int.self)
+        _ = try reader.consumeWhitespaceAndPeek() >> .dataCorrupted(codingPath: session.codingPath)
+        if let value = reader.parseFastIntValue() {
+            return value
+        }
+        return try _decodeInteger(Int.self)
     }
 
     @inlinable

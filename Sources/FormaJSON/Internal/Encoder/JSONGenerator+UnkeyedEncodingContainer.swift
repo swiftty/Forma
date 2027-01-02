@@ -3,27 +3,18 @@ public import FormaCore
 extension JSONGenerator {
 
     @inlinable
-    @_lifetime(self: copy self)
-    mutating func container(
-        body: (inout AnyUnkeyedEncodingContainer) throws(EncodingError) -> Void
-    ) throws(EncodingError) {
-        let start = session.writer.count
+    @_lifetime(copy self)
+    mutating func container() throws(EncodingError) -> AnyUnkeyedEncodingContainer {
         session.writer.writeArrayBeginning()
 
-        var container = AnyUnkeyedEncodingContainer(
+        return AnyUnkeyedEncodingContainer(
             JSONUnkeyedEncodingContainer(session: session)
-        )
-        try body(&container)
-
-        session.writer.writeArrayEnd(
-            hasElements: session.writer.count > start + 1,
-            prettyPrinted: session.isPrettyPrinted,
         )
     }
 }
 
 @usableFromInline
-struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
+struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Copyable, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -38,53 +29,69 @@ struct JSONUnkeyedEncodingContainer: UnkeyedEncodingContainer, ~Escapable {
     var isInitial: Bool
 
     @usableFromInline
+    var finished: Bool
+
+    @usableFromInline
+    var nextIndex: Int = 0
+
+    @usableFromInline
     @_lifetime(immortal)
     init(session: JSONGenerator.Session) {
         self.session = session
         self.isInitial = true
+        self.finished = false
+    }
+
+    @usableFromInline
+    consuming func finish() throws(EncodingError) {
+        // Defensive: `finish()` is consuming, but do not write the closing
+        // delimiter twice if the witness is ever reached again.
+        guard !finished else { return }
+        finished = true
+        session.writer.writeArrayEnd(
+            hasElements: !isInitial,
+            prettyPrinted: session.isPrettyPrinted,
+        )
     }
 
     @inlinable
     @_lifetime(self: copy self)
-    mutating func encode<Context: ~Copyable & ~Escapable, each T>(
+    mutating func encode<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
         with context: inout Context,
-        _ props: (repeat (index: Int, value: ContainerValueEncoder<each T, Context>)),
-    ) throws(EncodingError) {
-        var maxIndex = -1
-        repeat maxIndex = max(maxIndex, (each props).index)
+    ) throws(EncodingError)
+    where Value.EncodingContext == Context {
+        writeElementSeparator()
+        session.appendCodingPath(.index(nextIndex))
+        defer { session.removeLastCodingPath() }
+        nextIndex += 1
 
-        typealias ElementEncoder =
-            (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void
+        // The element encoder shares the session's buffer, so the bytes it
+        // writes are visible to the enclosing generator.
+        var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
+        try value.encode(to: &encoder, with: &context)
+    }
 
-        try withUnsafeTemporaryAllocation(
-            of: ElementEncoder?.self,
-            capacity: maxIndex + 1,
-        ) { slots throws(EncodingError) in
-            slots.initialize(repeating: nil)
-            defer { slots.deinitialize() }
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func encodeNil() throws(EncodingError) {
+        writeElementSeparator()
+        session.appendCodingPath(.index(nextIndex))
+        defer { session.removeLastCodingPath() }
+        nextIndex += 1
 
-            repeat slots[(each props).index] = (each props).value.encode
+        var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
+        try encoder.encodeNil()
+    }
 
-            for index in 0..<slots.count {
-                session.writer.writeElementSeparator(
-                    initial: isInitial,
-                    prettyPrinted: session.isPrettyPrinted,
-                )
-                isInitial = false
-
-                session.appendCodingPath(.index(index))
-                defer { session.removeLastCodingPath() }
-
-                // The element encoder shares the session's buffer, so the
-                // bytes it writes are visible to the enclosing generator.
-                var encoder: any Encoder & ~Copyable & ~Escapable = JSONGenerator(session: session)
-
-                if let elementEncoder = slots[index] {
-                    try elementEncoder(&encoder, &context)
-                } else {
-                    try encoder.encodeNil()
-                }
-            }
-        }
+    @usableFromInline
+    @_lifetime(self: copy self)
+    mutating func writeElementSeparator() {
+        precondition(!finished, "Cannot encode into a finished container.")
+        session.writer.writeElementSeparator(
+            initial: isInitial,
+            prettyPrinted: session.isPrettyPrinted,
+        )
+        isInitial = false
     }
 }

@@ -71,8 +71,14 @@ extension JSONReader {
             let firstDigit = source[cursor.incremented(by: offset)],
             ._0 <= firstDigit, firstDigit <= ._9
         else { return nil }
+        if firstDigit == ._0 {
+            let next = cursor.incremented(by: offset + 1)
+            if let byte = source[next], ._0 <= byte, byte <= ._9 {
+                return nil
+            }
+        }
 
-        var value = Int(firstDigit - ._0)
+        var value = negative ? -Int(firstDigit - ._0) : Int(firstDigit - ._0)
         var pos = cursor.incremented(by: offset + 1)
         while let byte = source[pos] {
             guard ._0 <= byte && byte <= ._9 else { break }

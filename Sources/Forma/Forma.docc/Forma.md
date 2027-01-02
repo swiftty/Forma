@@ -60,8 +60,6 @@ let json = try JSONEncoder().encode(user)
 - ``AnyUnkeyedDecodingContainer``
 - ``AnyKeyedEncodingContainer``
 - ``AnyUnkeyedEncodingContainer``
-- ``ContainerValueDecoder``
-- ``ContainerValueEncoder``
 
 ### Macros
 

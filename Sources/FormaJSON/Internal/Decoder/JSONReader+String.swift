@@ -305,6 +305,44 @@ extension JSONReader {
         }
     }
 
+    /// Parses a quoted ASCII-only key that needs no unescaping, returning
+    /// the byte range of its contents and advancing past the closing quote.
+    ///
+    /// Restores the cursor and returns `nil` for escaped keys, non-ASCII
+    /// bytes, unquoted identifiers and malformed keys, so the caller can
+    /// fall back to ``parseKeyBytes(into:)``.
+    @inlinable
+    @inline(always)
+    mutating func parsePlainASCIIKeyRange() -> Range<Int>? {
+        let start = cursor
+        let bytes = source.bytes
+        let byteCount = bytes.count
+        guard start.value + 1 < byteCount else { return nil }
+        let base = bytes.bindMemory(to: UInt8.self).baseAddress!
+        let quote = base[start.value]
+        guard quote == ._doubleQuote || quote == ._singleQuote else { return nil }
+        var index = start.value + 1
+        while index < byteCount {
+            let byte = base[index]
+            if byte == quote {
+                let end = Cursor(value: index + 1)
+                guard source.isTokenBoundary(at: end) else {
+                    cursor = start
+                    return nil
+                }
+                cursor = end
+                return (start.value + 1)..<index
+            }
+            if byte < 0x20 || byte >= 0x80 || byte == ._backSlash {
+                cursor = start
+                return nil
+            }
+            index += 1
+        }
+        cursor = start
+        return nil
+    }
+
     /// Parses a quoted key and decodes its contents into `buffer` in a
     /// single pass.
     ///

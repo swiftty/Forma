@@ -81,13 +81,32 @@ struct JSONKeyedDecodingContainer: _RawKeyedDecodingContainer, ~Escapable {
         }
         isInitial = false
 
-        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
-
         // Fast path: decode the key into the session's scratch buffer
         // without going through `parseStringOrIdentifierRange()`, and derive
         // the integer value from the decoded bytes instead of re-parsing the
         // string. The fallback below handles escaped, non-ASCII, unquoted and
         // over-long keys, restoring the cursor on failure.
+        if usesDefaultKeys {
+            let keyStart = reader.cursor
+            if let keyRange = reader.parsePlainASCIIKeyRange() {
+                try reader.expectDictionaryKeySeparator()
+                    >> .dataCorrupted(codingPath: session.codingPath)
+                let bytes = reader.source.bytes
+                let base = bytes.bindMemory(to: UInt8.self).baseAddress!
+                let count = keyRange.count
+                let keyString = _stringFromASCIIBytes(base.advanced(by: keyRange.lowerBound), count: count)
+                let keyBase = base.advanced(by: keyRange.lowerBound)
+                session.reader.pointee = reader
+                return _RawDecodingField(
+                    key: AnyCodingKey(
+                        stringValue: keyString,
+                        intValue: _parseIntValue(keyBase, count: count),
+                    )
+                )
+            }
+            reader.cursor = keyStart
+        }
+
         if usesDefaultKeys || usesSnakeCase {
             let keyStart = reader.cursor
             let rawKeyBuffer = session.keyScratch
@@ -107,7 +126,7 @@ struct JSONKeyedDecodingContainer: _RawKeyedDecodingContainer, ~Escapable {
                     return _RawDecodingField(
                         key: AnyCodingKey(
                             stringValue: String(decoding: bytes, as: UTF8.self),
-                            intValue: _parseIntValue(bytes),
+                            intValue: _parseIntValue(bytes.baseAddress!, count: finalCount),
                         )
                     )
                 }
@@ -123,6 +142,7 @@ struct JSONKeyedDecodingContainer: _RawKeyedDecodingContainer, ~Escapable {
             try reader.source.string(of: keyToken)
             >> .typeMismatch(expectedType: String.self, codingPath: session.codingPath)
 
+        let keyDecodingStrategy = session.options.pointee.keyDecodingStrategy
         let hintKey: AnyCodingKey
         switch keyDecodingStrategy {
         case .useDefaultKeys:
@@ -397,27 +417,34 @@ struct JSONKeyedDecodingContainer: _RawKeyedDecodingContainer, ~Escapable {
 /// for the keys `AnyCodingKey` is built from.
 @inlinable
 @inline(always)
-func _parseIntValue(_ bytes: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-    var index = bytes.startIndex
+func _parseIntValue(_ base: UnsafePointer<UInt8>, count: Int) -> Int? {
+    var index = 0
     var sign = 1
-    if index < bytes.endIndex, bytes[index] == UInt8(ascii: "-") {
+    if index < count, base[index] == UInt8(ascii: "-") {
         sign = -1
         index += 1
-    } else if index < bytes.endIndex, bytes[index] == UInt8(ascii: "+") {
+    } else if index < count, base[index] == UInt8(ascii: "+") {
         index += 1
     }
     // Most keys are not numeric: bail out on the first byte instead of
     // scanning the whole key for digits.
-    guard index < bytes.endIndex, bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") else {
+    guard index < count, base[index] >= UInt8(ascii: "0"), base[index] <= UInt8(ascii: "9") else {
         return nil
     }
     var value = 0
-    while index < bytes.endIndex {
-        guard bytes[index] >= UInt8(ascii: "0"), bytes[index] <= UInt8(ascii: "9") else {
+    while index < count {
+        guard base[index] >= UInt8(ascii: "0"), base[index] <= UInt8(ascii: "9") else {
             return nil
         }
-        value = value &* 10 &+ Int(bytes[index] - UInt8(ascii: "0"))
+        value = value &* 10 &+ Int(base[index] - UInt8(ascii: "0"))
         index += 1
     }
     return sign * value
+}
+
+/// Creates a String from key bytes already verified to be ASCII.
+@inlinable
+@inline(always)
+func _stringFromASCIIBytes(_ base: UnsafePointer<UInt8>, count: Int) -> String {
+    String(decoding: UnsafeBufferPointer(start: base, count: count), as: UTF8.self)
 }

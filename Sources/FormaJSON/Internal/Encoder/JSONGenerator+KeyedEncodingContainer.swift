@@ -3,28 +3,20 @@ public import FormaCore
 extension JSONGenerator {
 
     @inlinable
-    @_lifetime(self: copy self)
+    @_lifetime(copy self)
     mutating func container<Key: CodingKey>(
-        keyedBy type: Key.Type,
-        body: (inout AnyKeyedEncodingContainer<Key>) throws(EncodingError) -> Void,
-    ) throws(EncodingError) {
-        let start = session.writer.count
+        keyedBy type: Key.Type
+    ) throws(EncodingError) -> AnyKeyedEncodingContainer<Key> {
         session.writer.writeObjectBeginning()
 
-        var container = AnyKeyedEncodingContainer(
+        return AnyKeyedEncodingContainer(
             JSONKeyedEncodingContainer<Key>(session: session)
-        )
-        try body(&container)
-
-        session.writer.writeObjectEnd(
-            hasElements: session.writer.count > start + 1,
-            prettyPrinted: session.isPrettyPrinted,
         )
     }
 }
 
 @usableFromInline
-struct JSONKeyedEncodingContainer<Key: CodingKey>: SingleElementKeyedEncodingContainer, ~Escapable {
+struct JSONKeyedEncodingContainer<Key: CodingKey>: KeyedEncodingContainer, ~Copyable, ~Escapable {
 
     @inlinable
     @inline(always)
@@ -38,74 +30,164 @@ struct JSONKeyedEncodingContainer<Key: CodingKey>: SingleElementKeyedEncodingCon
     @usableFromInline
     var isInitial: Bool
 
-    @inlinable
-    var isSortedKeys: Bool {
-        session.isSortedKeys
+    @usableFromInline
+    var finished: Bool
+
+    /// One value encoded while `sortedKeys` is set, holding ownership of the
+    /// raw bytes until `finish()` or deinitialization frees them.
+    @usableFromInline
+    struct PendingEntry {
+        @usableFromInline
+        var key: Key
+
+        @usableFromInline
+        var storage: UnsafeMutableRawPointer
+
+        @usableFromInline
+        var count: Int
     }
+
+    /// Values encoded while `sortedKeys` is set, held as raw bytes until
+    /// `finish()` writes them in sorted key order.
+    @usableFromInline
+    var pending: [PendingEntry] = []
 
     @usableFromInline
     @_lifetime(immortal)
     init(session: JSONGenerator.Session) {
         self.session = session
         self.isInitial = true
+        self.finished = false
     }
 
-    @inlinable
-    @_lifetime(self: copy self)
-    mutating func encode<Context: ~Copyable & ~Escapable, T>(
-        with context: inout Context,
-        _ prop: (key: Key, value: ContainerValueEncoder<T, Context>),
-    ) throws(EncodingError) {
-        try encodeElement(key: prop.key, encode: prop.value.encode, context: &context)
+    deinit {
+        for entry in pending {
+            entry.storage.deallocate()
+        }
     }
 
-    @inlinable
-    @_lifetime(self: copy self)
-    mutating func encode<Context: ~Copyable & ~Escapable, each T>(
-        with context: inout Context,
-        _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
-    ) throws(EncodingError) {
+    @usableFromInline
+    consuming func finish() throws(EncodingError) {
+        // Defensive: `finish()` is consuming, but do not write the closing
+        // delimiter twice if the witness is ever reached again.
+        guard !finished else { return }
         if session.isSortedKeys {
-            try encodeSorted(with: &context, (repeat each props))
+            // Convert each key exactly once: sorting and writing must use
+            // the same converted keys, so a custom converter is never
+            // re-run for the same entry.
+            var convertedKeys: [AnyCodingKey] = []
+            var sortKeys: [JSONGenerator.SortedEntry] = []
+            convertedKeys.reserveCapacity(pending.count)
+            sortKeys.reserveCapacity(pending.count)
+            for index in pending.indices {
+                let codingKey = session.convertedKey(pending[index].key)
+                convertedKeys.append(codingKey)
+                sortKeys.append(JSONGenerator.SortedEntry(key: codingKey.stringValue, index: index))
+            }
+            sortKeys.sort(by: { $0.key < $1.key })
+            for sortEntry in sortKeys {
+                let entry = pending[sortEntry.index]
+                try writeRawElement(
+                    codingKey: convertedKeys[sortEntry.index],
+                    base: entry.storage,
+                    count: entry.count,
+                )
+            }
+            for entry in pending {
+                entry.storage.deallocate()
+            }
+            pending.removeAll()
+        }
+        finished = true
+        session.writer.writeObjectEnd(
+            hasElements: !isInitial,
+            prettyPrinted: session.isPrettyPrinted,
+        )
+    }
+
+    @inlinable
+    @_lifetime(self: copy self)
+    mutating func encode<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(EncodingError)
+    where Value.EncodingContext == Context {
+        precondition(!finished, "Cannot encode into a finished container.")
+        if session.isSortedKeys {
+            try encodeSortedValue(value, forKey: key, with: &context)
         } else {
-            repeat try encodeElement(
-                key: (each props).key,
-                encode: (each props).value.encode,
+            try writeElement(
+                key: key,
+                encode: { encoder, context throws(EncodingError) in
+                    try value.encode(to: &encoder, with: &context)
+                },
                 context: &context,
             )
         }
     }
 
-    /// Encodes the properties in sorted key order.
-    ///
-    /// Kept out of line: it materializes type-erased entries whose tuple
-    /// metadata is otherwise requested on every call, even when keys are
-    /// not sorted.
+    /// Encodes `value` into a temporary buffer so it can be written in
+    /// sorted key order at `finish()`.
+    @usableFromInline
+    @inline(never)
+    mutating func encodeSortedValue<Value: Encodable & ~Copyable, Context: ~Copyable & ~Escapable>(
+        _ value: borrowing Value,
+        forKey key: Key,
+        with context: inout Context,
+    ) throws(EncodingError)
+    where Value.EncodingContext == Context {
+        var buffer = JSONBuffer()
+        // Seed the depth so nested containers indent as they would in the
+        // enclosing object.
+        buffer.depth = session.writer.buffer.pointee.depth
+        try withUnsafeMutablePointer(to: &buffer) { pointer throws(EncodingError) in
+            var generator = JSONGenerator(writer: JSONWriter(borrowing: pointer), options: session.options)
+            try value.encode(to: &generator, with: &context)
+        }
+        let (storage, count) = buffer.takeStorage()
+        pending.append(
+            PendingEntry(
+                key: key,
+                storage: storage,
+                count: count,
+            )
+        )
+    }
+
+    /// Writes a precomputed key and its previously encoded raw bytes.
     @usableFromInline
     @_lifetime(self: copy self)
-    @inline(never)
-    mutating func encodeSorted<Context: ~Copyable & ~Escapable, each T>(
-        with context: inout Context,
-        _ props: (repeat (key: Key, value: ContainerValueEncoder<each T, Context>)),
+    mutating func writeRawElement(
+        codingKey: AnyCodingKey,
+        base: UnsafeMutableRawPointer,
+        count: Int,
     ) throws(EncodingError) {
-        typealias ElementEncoder =
-            (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void
-        var entries: [(key: Key, encode: ElementEncoder)] = []
-        repeat entries.append(((each props).key, (each props).value.encode))
-        entries.sort { session.convertedKey($0.key).stringValue < session.convertedKey($1.key).stringValue }
+        precondition(!finished, "Cannot encode into a finished container.")
+        session.writer.writeKey(
+            codingKey.stringValue,
+            initial: isInitial,
+            prettyPrinted: session.isPrettyPrinted,
+        )
+        isInitial = false
 
-        for entry in entries {
-            try encodeElement(key: entry.key, encode: entry.encode, context: &context)
-        }
+        session.appendCodingPath(.init(key: codingKey))
+        defer { session.removeLastCodingPath() }
+
+        session.writer.appendBytes(
+            base.assumingMemoryBound(to: UInt8.self),
+            byteCount: count,
+        )
     }
 
     @inlinable
     @_lifetime(self: copy self)
-    mutating func encodeElement<Context: ~Copyable & ~Escapable>(
+    mutating func writeElement<Context: ~Copyable & ~Escapable>(
         key: Key,
         encode: (inout any Encoder & ~Copyable & ~Escapable, inout Context) throws(EncodingError) -> Void,
         context: inout Context,
     ) throws(EncodingError) {
+        precondition(!finished, "Cannot encode into a finished container.")
         let codingKey = session.convertedKey(key)
         session.writer.writeKey(
             codingKey.stringValue,

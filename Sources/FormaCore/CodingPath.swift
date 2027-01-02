@@ -108,7 +108,8 @@ package struct AnyCodingKey: CodingKey, Sendable, Hashable {
         if let intValue = codingKey.intValue {
             self.init(intValue: intValue)
         } else {
-            self.init(stringValue: codingKey.stringValue)
+            // The string is already decoded; do not re-parse it for an integer.
+            self.init(stringValue: codingKey.stringValue, intValue: nil)
         }
     }
 
