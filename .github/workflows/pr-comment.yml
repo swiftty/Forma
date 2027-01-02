@@ -23,6 +23,22 @@ name: PR Comment Panel
 # default branch with a write token (a plain pull_request token from a
 # fork is read-only) and never checks out PR code. Only the default
 # branch version of this workflow runs for issue_comment events.
+#
+# This repository is public, and GitHub blocks pull_request_target by
+# default in public repositories (startup_failure: "GitHub restricts
+# `pull_request_target` on public repositories by default"). A
+# repository-level Actions policy therefore allows this workflow file
+# only, for the pull_request_target and issue_comment events:
+#
+#   Settings > Actions > Policies > "Allow PR Comment Panel events"
+#   (active, restrict_action_events, workflow_path:
+#   .github/workflows/pr-comment.yml)
+#
+# That exception is safe here: post-panel checks out only the default
+# branch, runs only .github/scripts/pr-comment.py from it, uses no
+# secrets, and requests only contents: read + issues: write. Do not
+# extend the policy to other workflows, and do not check out PR code
+# in this workflow without revisiting that justification.
 
 on:
   pull_request_target:
